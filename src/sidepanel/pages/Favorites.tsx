@@ -19,7 +19,7 @@ import { formatDate } from '../../utils/date';
 import clsx from 'clsx';
 
 export const Favorites: React.FC = () => {
-  const { favorites, getFilteredFavorites, getAllTags, removeFavorite, addFavorite, updateTags, init } = useFavoriteStore();
+  const { favorites, getFilteredFavorites, getAllTags, removeFavorite, addFavorite, updateTags, refreshFromStorage } = useFavoriteStore();
   const { currentUser } = useUserStore();
 
   const [search, setSearch] = React.useState('');
@@ -35,15 +35,8 @@ export const Favorites: React.FC = () => {
   }, [favorites, search, selectedTag, getFilteredFavorites]);
 
   React.useEffect(() => {
-    const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
-      if (areaName === 'sync' && changes['collabnote_favorites']) {
-        init();
-      }
-    };
-
-    chrome.storage.onChanged.addListener(handleStorageChange);
-    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
-  }, [init]);
+    refreshFromStorage();
+  }, [refreshFromStorage]);
 
   const handleAddCurrentPage = () => {
     if (typeof chrome !== 'undefined' && chrome.tabs) {

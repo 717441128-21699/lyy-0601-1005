@@ -24,9 +24,12 @@ const SidepanelApp: React.FC = () => {
   const initAnnotations = useAnnotationStore(state => state.init);
   const initTasks = useTaskStore(state => state.init);
   const initScreenshots = useScreenshotStore(state => state.init);
+  const checkPendingScreenshot = useScreenshotStore(state => state.checkPendingScreenshot);
   const initMeetings = useMeetingStore(state => state.init);
   const initFavorites = useFavoriteStore(state => state.init);
+  const refreshFavorites = useFavoriteStore(state => state.refreshFromStorage);
   const initNotifications = useNotificationStore(state => state.init);
+  const refreshNotifications = useNotificationStore(state => state.refreshFromStorage);
 
   React.useEffect(() => {
     const initializeStores = async () => {
@@ -43,6 +46,35 @@ const SidepanelApp: React.FC = () => {
     };
     initializeStores();
   }, [initUser, initAnnotations, initTasks, initScreenshots, initMeetings, initFavorites, initNotifications]);
+
+  React.useEffect(() => {
+    const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
+      if (areaName === 'local' && changes.pendingScreenshot) {
+        checkPendingScreenshot();
+      }
+      if (areaName === 'sync' && changes['collabnote_favorites']) {
+        refreshFavorites();
+      }
+      if (areaName === 'sync' && changes['collabnote_notifications']) {
+        refreshNotifications();
+      }
+    };
+
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+  }, [checkPendingScreenshot, refreshFavorites, refreshNotifications]);
+
+  React.useEffect(() => {
+    if (activePage === 'screenshots' && isInitialized) {
+      checkPendingScreenshot();
+    }
+    if (activePage === 'favorites' && isInitialized) {
+      refreshFavorites();
+    }
+    if (activePage === 'notifications' && isInitialized) {
+      refreshNotifications();
+    }
+  }, [activePage, isInitialized, checkPendingScreenshot, refreshFavorites, refreshNotifications]);
 
   const handleQuickAction = (action: 'annotation' | 'task' | 'screenshot' | 'meeting') => {
     switch (action) {

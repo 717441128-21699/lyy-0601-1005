@@ -42,22 +42,14 @@ const getNotificationIcon = (type: NotificationType) => {
 };
 
 export const Notifications: React.FC = () => {
-  const { notifications, getFilteredNotifications, markAsRead, markAllAsRead, clearAll, getUnreadCount, init, unreadCount } = useNotificationStore();
-  const { currentUser } = useUserStore();
+  const { notifications, getFilteredNotifications, markAsRead, markAllAsRead, clearAll, refreshFromStorage, unreadCount } = useNotificationStore();
 
   const [filterType, setFilterType] = React.useState<NotificationType | 'all'>('all');
   const [showAll, setShowAll] = React.useState(false);
 
   React.useEffect(() => {
-    const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
-      if (areaName === 'sync' && changes['collabnote_notifications']) {
-        init();
-      }
-    };
-
-    chrome.storage.onChanged.addListener(handleStorageChange);
-    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
-  }, [init]);
+    refreshFromStorage();
+  }, [refreshFromStorage]);
 
   const filtered = React.useMemo(() => {
     const type = filterType === 'all' ? undefined : filterType;

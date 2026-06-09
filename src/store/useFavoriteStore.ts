@@ -7,6 +7,7 @@ interface FavoriteState {
   favorites: Favorite[];
   isLoading: boolean;
   init: () => Promise<void>;
+  refreshFromStorage: () => Promise<void>;
   addFavorite: (url: string, title: string, favicon: string, tags?: string[]) => void;
   removeFavorite: (id: string) => void;
   updateTags: (id: string, tags: string[]) => void;
@@ -83,6 +84,11 @@ export const useFavoriteStore = create<FavoriteState>((set, get) => ({
       await setStorage(STORAGE_KEYS.FAVORITES, mockFavorites);
       set({ favorites: mockFavorites, isLoading: false });
     }
+  },
+
+  refreshFromStorage: async () => {
+    const stored = await getStorage<Favorite[]>(STORAGE_KEYS.FAVORITES, []);
+    set({ favorites: stored, isLoading: false });
   },
 
   addFavorite: (url, title, favicon, tags = []) => {

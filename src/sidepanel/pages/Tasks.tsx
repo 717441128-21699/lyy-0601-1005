@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import {
   DndContext,
-  closestCenter,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -19,9 +18,9 @@ import {
   DragEndEvent,
   DragOverEvent,
   DragStartEvent,
+  pointerWithin,
 } from '@dnd-kit/core';
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
@@ -97,42 +96,44 @@ export const Tasks: React.FC = () => {
     if (activeId === overId) return;
 
     const activeTask = tasks.find(t => t.id === activeId);
-    const overTask = tasks.find(t => t.id === overId);
-
     if (!activeTask) return;
 
-    let newStatus = activeTask.status;
-    let targetIndex = -1;
+    let newStatus: TaskStatus | null = null;
 
     if (overId.startsWith('column-')) {
       newStatus = overId.replace('column-', '') as TaskStatus;
-      if (activeTask.status !== newStatus) {
-        const statusTasks = tasks.filter(t => t.status === newStatus);
-        targetIndex = statusTasks.length;
-      } else {
-        return;
-      }
-    } else if (overTask) {
-      newStatus = overTask.status;
-      targetIndex = tasks.findIndex(t => t.id === overId);
     } else {
-      return;
+      const overTask = tasks.find(t => t.id === overId);
+      if (overTask) {
+        newStatus = overTask.status;
+      }
     }
+
+    if (!newStatus) return;
 
     const updatedTasks = tasks.map(t => 
       t.id === activeId ? { ...t, status: newStatus } : t
     );
 
     const activeIndex = updatedTasks.findIndex(t => t.id === activeId);
-    let finalTasks = [...updatedTasks];
     
-    if (targetIndex >= 0 && activeIndex !== targetIndex) {
-      finalTasks = arrayMove(updatedTasks, activeIndex, targetIndex);
-    }
+    const newStatusTasks = updatedTasks.filter(t => t.status === newStatus && t.id !== activeId);
+    const insertIndex = overId.startsWith('column-') 
+      ? newStatusTasks.length 
+      : newStatusTasks.findIndex(t => t.id === overId);
+    
+    const finalInsertIndex = insertIndex < 0 ? newStatusTasks.length : insertIndex;
 
-    const statusTasks = finalTasks.filter(t => t.status === newStatus);
-    statusTasks.forEach((t, i) => {
-      t.order = i;
+    const otherTasks = updatedTasks.filter(t => t.id !== activeId);
+    const newStatusWithActive = [...newStatusTasks];
+    newStatusWithActive.splice(finalInsertIndex, 0, updatedTasks[activeIndex]);
+
+    const finalTasks = [...otherTasks.filter(t => t.status !== newStatus), ...newStatusWithActive];
+
+    statuses.forEach(status => {
+      finalTasks.filter(t => t.status === status.id).forEach((t, i) => {
+        t.order = i;
+      });
     });
 
     updateTaskOrder(finalTasks);
@@ -188,7 +189,7 @@ export const Tasks: React.FC = () => {
 
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCenter}
+        collisionDetection={pointerWithin}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
@@ -307,14 +308,15 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
       </div>
 
       <div
-        className="flex-1 bg-dark-800/50 rounded-xl p-2 min-h-0"
+        className="flex-1 bg-dark-800/50 rounded-xl p-2 min-h-0 flex flex-col"
         onDragOver={e => e.preventDefault()}
+        data-column-id={status.id}
       >
         <SortableContext
           items={tasks.map(t => t.id)}
           strategy={verticalListSortingStrategy}
         >
-          <div className="space-y-2 overflow-y-auto h-full">
+          <div className="space-y-2 overflow-y-auto flex-1 min-h-[100px]">
             {tasks.map((task, index) => (
               <SortableTaskCard
                 key={task.id}
@@ -330,9 +332,11 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
               />
             ))}
             {tasks.length === 0 && (
-              <div className="py-8 text-center">
-                <p className="text-xs text-dark-500">暂无任务</p>
-                <p className="text-xs text-dark-600 mt-1">拖拽任务到此处</p>
+              <div className="h-full flex items-center justify-center py-8">
+                <div className="text-center">
+                  <p className="text-xs text-dark-500">暂无任务</p>
+                  <p className="text-xs text-dark-600 mt-1">拖拽任务到此处</p>
+                </div>
               </div>
             )}
           </div>

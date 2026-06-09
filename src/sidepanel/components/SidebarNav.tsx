@@ -41,7 +41,19 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   onPageChange,
   onQuickAction,
 }) => {
-  const unreadCount = useNotificationStore(state => state.getUnreadCount());
+  const unreadCount = useNotificationStore(state => state.unreadCount);
+  const refreshNotifications = useNotificationStore(state => state.refreshFromStorage);
+
+  React.useEffect(() => {
+    const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
+      if (areaName === 'sync' && changes['collabnote_notifications']) {
+        refreshNotifications();
+      }
+    };
+
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+  }, [refreshNotifications]);
 
   return (
     <div className="h-full flex flex-col bg-dark-900/50 border-r border-dark-700/50">

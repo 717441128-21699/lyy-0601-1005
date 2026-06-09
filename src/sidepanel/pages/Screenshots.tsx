@@ -44,7 +44,7 @@ const colors = [
 ];
 
 export const Screenshots: React.FC = () => {
-  const { screenshots, getFilteredScreenshots, addAnnotation, removeAnnotation, deleteScreenshot, addScreenshot, init } = useScreenshotStore();
+  const { screenshots, getFilteredScreenshots, addAnnotation, removeAnnotation, deleteScreenshot, init } = useScreenshotStore();
   const { members, projects, currentProjectId, setCurrentProject } = useUserStore();
 
   const [search, setSearch] = React.useState('');
@@ -60,20 +60,8 @@ export const Screenshots: React.FC = () => {
   };
 
   React.useEffect(() => {
-    const handleScreenshotComplete = (changes: { [key: string]: chrome.storage.StorageChange }) => {
-      if (changes.pendingScreenshot) {
-        const pending = changes.pendingScreenshot.newValue;
-        if (pending && Date.now() - pending.timestamp < 30000) {
-          addScreenshot(pending.imageData, pending.title, pending.url);
-          chrome.storage.local.remove(['pendingScreenshot']);
-          init();
-        }
-      }
-    };
-
-    chrome.storage.onChanged.addListener(handleScreenshotComplete);
-    return () => chrome.storage.onChanged.removeListener(handleScreenshotComplete);
-  }, [addScreenshot, init]);
+    init();
+  }, [init]);
 
   const filtered = React.useMemo(() => {
     return getFilteredScreenshots(currentProjectId, search)

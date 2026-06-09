@@ -4,10 +4,19 @@ import { getStorage, setStorage, STORAGE_KEYS, generateId } from '../utils/stora
 import { getLocalStorage, setLocalStorage } from '../utils/storage';
 import { useUserStore } from './useUserStore';
 
+interface PendingScreenshot {
+  imageData: string;
+  url: string;
+  title: string;
+  timestamp: number;
+}
+
 interface ScreenshotState {
   screenshots: Screenshot[];
   isLoading: boolean;
+  pendingScreenshot: PendingScreenshot | null;
   init: () => Promise<void>;
+  checkPendingScreenshot: () => Promise<void>;
   addScreenshot: (imageData: string, title: string, url: string) => void;
   updateScreenshot: (id: string, updates: Partial<Screenshot>) => void;
   deleteScreenshot: (id: string) => void;
@@ -104,6 +113,7 @@ const mockScreenshots: Screenshot[] = [
 export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
   screenshots: [],
   isLoading: true,
+  pendingScreenshot: null,
 
   init: async () => {
     const stored = await getStorage<Screenshot[]>(STORAGE_KEYS.SCREENSHOTS, []);
@@ -125,6 +135,21 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
       });
       set({ screenshots: mockScreenshots, isLoading: false });
     }
+  },
+
+  checkPendingScreenshot: async () => {
+    return new Promise<void>((resolve) => {
+      chrome.storage.local.get(['pendingScreenshot'], (result) => {
+        const pending = result.pendingScreenshot;
+        if (pending && Date.now() - pending.timestamp < 30000) {
+          const { addScreenshot, init } = get();
+          addScreenshot(pending.imageData, pending.title, pending.url);
+          chrome.storage.local.remove(['pendingScreenshot']);
+          init();
+        }
+        resolve();
+      });
+    });
   },
 
   addScreenshot: (imageData, title, url) => {

@@ -8,6 +8,7 @@ interface NotificationState {
   isLoading: boolean;
   unreadCount: number;
   init: () => Promise<void>;
+  refreshFromStorage: () => Promise<void>;
   addNotification: (data: Omit<Notification, 'id' | 'read' | 'createdAt'>) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
@@ -164,6 +165,12 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   getUnreadCount: () => {
     const { currentUser } = useUserStore.getState();
     return get().notifications.filter(n => n.userId === currentUser?.id && !n.read).length;
+  },
+
+  refreshFromStorage: async () => {
+    const stored = await getStorage<Notification[]>(STORAGE_KEYS.NOTIFICATIONS, []);
+    const calcUnread = calculateUnreadCount();
+    set({ notifications: stored, unreadCount: calcUnread(stored), isLoading: false });
   },
 
   getFilteredNotifications: (type) => {
