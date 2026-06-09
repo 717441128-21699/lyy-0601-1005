@@ -8,7 +8,12 @@ import {
   LayoutGrid,
   List,
   X,
+  Camera,
+  ExternalLink,
+  ChevronLeft,
+  CheckSquare,
 } from 'lucide-react';
+import { formatDate } from '../../utils/date';
 import {
   DndContext,
   KeyboardSensor,
@@ -19,6 +24,7 @@ import {
   DragOverEvent,
   DragStartEvent,
   pointerWithin,
+  useDroppable,
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -30,6 +36,7 @@ import { CSS } from '@dnd-kit/utilities';
 import type { Task, TaskStatus, TaskPriority } from '../../types';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useUserStore } from '../../store/useUserStore';
+import { useScreenshotStore } from '../../store/useScreenshotStore';
 import { Card, CardBody } from '../../components/Card';
 import { Avatar } from '../../components/Avatar';
 import { Button, IconButton } from '../../components/Button';
@@ -58,12 +65,18 @@ const priorities: { value: TaskPriority; label: string }[] = [
 export const Tasks: React.FC = () => {
   const { tasks, getTasksByStatus, addTask, updateTaskStatus, updateTask, updateTaskOrder } = useTaskStore();
   const { members, projects, currentProjectId, setCurrentProject, currentUser } = useUserStore();
+  const { screenshots } = useScreenshotStore();
 
   const [search, setSearch] = React.useState('');
   const [viewMode, setViewMode] = React.useState<'board' | 'list'>('board');
   const [showModal, setShowModal] = React.useState(false);
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
+  const [selectedScreenshotId, setSelectedScreenshotId] = React.useState<string | null>(null);
+
+  const handleNavigateToScreenshot = (screenshotId: string) => {
+    setSelectedScreenshotId(screenshotId);
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -152,48 +165,137 @@ export const Tasks: React.FC = () => {
   const assignee = (userId?: string) => userId ? members.find(m => m.id === userId) : undefined;
   const project = (projectId: string) => projects.find(p => p.id === projectId);
 
+  const selectedScreenshot = screenshots.find(s => s.id === selectedScreenshotId);
+
   return (
     <div className="h-full flex flex-col">
-      <div className="p-4 border-b border-dark-700/50 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-xl font-bold text-white">任务看板</h2>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center bg-dark-700/50 rounded-lg p-0.5">
-              <IconButton size="xs" active={viewMode === 'board'} onClick={() => setViewMode('board')}>
-                <LayoutGrid size={14} />
-              </IconButton>
-              <IconButton size="xs" active={viewMode === 'list'} onClick={() => setViewMode('list')}>
-                <List size={14} />
-              </IconButton>
+      {selectedScreenshot ? (
+        <div className="h-full flex flex-col bg-dark-800">
+          <div className="flex items-center gap-2 p-3 border-b border-dark-700/50">
+            <IconButton size="sm" onClick={() => setSelectedScreenshotId(null)}>
+              <ChevronLeft size={16} />
+            </IconButton>
+            <h3 className="font-medium text-sm text-white flex-1 truncate">{selectedScreenshot.title}</h3>
+            <a
+              href={selectedScreenshot.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1 text-xs text-dark-400 hover:text-primary-400 transition-colors"
+            >
+              <ExternalLink size={12} />
+              原页面
+            </a>
+          </div>
+          <div className="flex-1 overflow-auto p-4 bg-dark-900/50">
+            <img
+              src={selectedScreenshot.imageData}
+              alt={selectedScreenshot.title}
+              className="w-full rounded-lg shadow-2xl"
+            />
+          </div>
+          <div className="p-3 border-t border-dark-700/50 bg-dark-800/50">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Avatar src={author(selectedScreenshot.authorId)?.avatar} size="sm" />
+                <div>
+                  <p className="text-sm text-white">{author(selectedScreenshot.authorId)?.name}</p>
+                  <p className="text-xs text-dark-500">{formatDate(selectedScreenshot.createdAt)}</p>
+                </div>
+              </div>
+              {project(selectedScreenshot.projectId) && (
+                <TagBadge color="default">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: project(selectedScreenshot.projectId)?.color }}
+                  />
+                  {project(selectedScreenshot.projectId)?.name}
+                </TagBadge>
+              )}
             </div>
-            <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => setShowModal(true)}>
-              新建任务
-            </Button>
+            {selectedScreenshot.annotations.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-dark-700/50">
+                <p className="text-xs text-dark-400 mb-2">
+                  标注列表 ({selectedScreenshot.annotations.length})
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedScreenshot.annotations.map((ann: any, index: number) => (
+                    <span
+                      key={ann.id}
+                      className="px-2 py-1 text-xs rounded-lg bg-dark-700/50 text-dark-400"
+                    >
+                      <span
+                        className="inline-block w-2 h-2 rounded-full mr-1"
+                        style={{ backgroundColor: ann.color }}
+                      />
+                      {ann.type} {index + 1}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {selectedScreenshot.links.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-dark-700/50">
+                <p className="text-xs text-dark-400 mb-2">
+                  关联任务 ({selectedScreenshot.links.filter((l: any) => l.referenceType === 'task').length})
+                </p>
+                <div className="space-y-2">
+                  {selectedScreenshot.links.filter((l: any) => l.referenceType === 'task').map((link: any) => {
+                    const linkedTask = tasks.find(t => t.id === link.referenceId);
+                    if (!linkedTask) return null;
+                    return (
+                      <div key={link.id} className="flex items-center gap-2 px-2 py-1.5 bg-dark-700/30 rounded-lg">
+                        <CheckSquare size={14} className="text-purple-400" />
+                        <span className="text-xs text-dark-200 truncate">{linkedTask.title}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
+      ) : (
+        <>
+          <div className="p-4 border-b border-dark-700/50 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-xl font-bold text-white">任务看板</h2>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center bg-dark-700/50 rounded-lg p-0.5">
+                  <IconButton size="xs" active={viewMode === 'board'} onClick={() => setViewMode('board')}>
+                    <LayoutGrid size={14} />
+                  </IconButton>
+                  <IconButton size="xs" active={viewMode === 'list'} onClick={() => setViewMode('list')}>
+                    <List size={14} />
+                  </IconButton>
+                </div>
+                <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => setShowModal(true)}>
+                  新建任务
+                </Button>
+              </div>
+            </div>
 
-        <div className="flex items-center gap-2">
-          <SearchBar
-            value={search}
-            onChange={setSearch}
-            placeholder="搜索任务..."
-            className="flex-1"
-          />
-          <ProjectFilter
-            projects={projects}
-            value={currentProjectId}
-            onChange={setCurrentProject}
-          />
-        </div>
-      </div>
+            <div className="flex items-center gap-2">
+              <SearchBar
+                value={search}
+                onChange={setSearch}
+                placeholder="搜索任务..."
+                className="flex-1"
+              />
+              <ProjectFilter
+                projects={projects}
+                value={currentProjectId}
+                onChange={setCurrentProject}
+              />
+            </div>
+          </div>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={pointerWithin}
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDragEnd={handleDragEnd}
-      >
+          <DndContext
+            sensors={sensors}
+            collisionDetection={pointerWithin}
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragEnd={handleDragEnd}
+          >
         {viewMode === 'board' ? (
           <div className="flex-1 overflow-x-auto overflow-y-hidden p-4">
             <div className="flex gap-4 h-full min-w-max">
@@ -208,7 +310,9 @@ export const Tasks: React.FC = () => {
                   author={author}
                   assignee={assignee}
                   project={project}
+                  screenshots={screenshots}
                   onUpdateTask={updateTask}
+                  onNavigateToScreenshot={handleNavigateToScreenshot}
                 />
               ))}
             </div>
@@ -243,8 +347,10 @@ export const Tasks: React.FC = () => {
                             author={author}
                             assignee={assignee}
                             project={project}
+                            screenshots={screenshots}
                             onToggleExpand={() => setExpandedId(expandedId === task.id ? null : task.id)}
                             onUpdateTask={updateTask}
+                            onNavigateToScreenshot={handleNavigateToScreenshot}
                           />
                         ))}
                       </div>
@@ -256,6 +362,8 @@ export const Tasks: React.FC = () => {
           </div>
         )}
       </DndContext>
+        </>
+      )}
 
       {showModal && (
         <TaskModal
@@ -280,7 +388,9 @@ interface TaskColumnProps {
   author: (userId: string) => any;
   assignee: (userId?: string) => any;
   project: (projectId: string) => any;
+  screenshots: any[];
   onUpdateTask: (id: string, updates: Partial<Task>) => void;
+  onNavigateToScreenshot: (screenshotId: string) => void;
 }
 
 const TaskColumn: React.FC<TaskColumnProps> = ({
@@ -292,8 +402,14 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
   author,
   assignee,
   project,
+  screenshots,
   onUpdateTask,
+  onNavigateToScreenshot,
 }) => {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `column-${status.id}`,
+  });
+
   return (
     <div
       id={`column-${status.id}`}
@@ -308,7 +424,11 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
       </div>
 
       <div
-        className="flex-1 bg-dark-800/50 rounded-xl p-2 min-h-0 flex flex-col"
+        ref={setNodeRef}
+        className={clsx(
+          "flex-1 bg-dark-800/50 rounded-xl p-2 min-h-[200px] flex flex-col transition-colors",
+          isOver && "bg-dark-700/70 ring-2 ring-primary-500/50"
+        )}
         onDragOver={e => e.preventDefault()}
         data-column-id={status.id}
       >
@@ -316,7 +436,7 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
           items={tasks.map(t => t.id)}
           strategy={verticalListSortingStrategy}
         >
-          <div className="space-y-2 overflow-y-auto flex-1 min-h-[100px]">
+          <div className="space-y-2 overflow-y-auto flex-1 min-h-[200px]">
             {tasks.map((task, index) => (
               <SortableTaskCard
                 key={task.id}
@@ -327,13 +447,15 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
                 author={author(task.authorId)}
                 assignee={assignee(task.assigneeId)}
                 project={project(task.projectId)}
+                screenshots={screenshots}
                 onToggleExpand={() => onExpand(expandedId === task.id ? null : task.id)}
                 onUpdateTask={onUpdateTask}
+                onNavigateToScreenshot={onNavigateToScreenshot}
               />
             ))}
             {tasks.length === 0 && (
-              <div className="h-full flex items-center justify-center py-8">
-                <div className="text-center">
+              <div className="h-full flex items-center justify-center py-8 min-h-[180px]">
+                <div className="text-center pointer-events-none">
                   <p className="text-xs text-dark-500">暂无任务</p>
                   <p className="text-xs text-dark-600 mt-1">拖拽任务到此处</p>
                 </div>
@@ -354,8 +476,10 @@ interface SortableTaskCardProps {
   author: (userId: string) => any;
   assignee: (userId?: string) => any;
   project: (projectId: string) => any;
+  screenshots: any[];
   onToggleExpand: () => void;
   onUpdateTask: (id: string, updates: Partial<Task>) => void;
+  onNavigateToScreenshot: (screenshotId: string) => void;
 }
 
 const SortableTaskCard: React.FC<SortableTaskCardProps> = ({
@@ -364,11 +488,16 @@ const SortableTaskCard: React.FC<SortableTaskCardProps> = ({
   isActive,
   isExpanded,
   author,
+  screenshots,
   assignee,
   project,
+  onNavigateToScreenshot,
   onToggleExpand,
   onUpdateTask,
 }) => {
+  const linkedScreenshots = screenshots.filter(s =>
+    s.links.some((l: any) => l.referenceId === task.id && l.referenceType === 'task')
+  );
   const {
     attributes,
     listeners,
@@ -433,7 +562,7 @@ const SortableTaskCard: React.FC<SortableTaskCardProps> = ({
               </div>
 
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {task.dueDate && (
                     <div className={clsx(
                       'flex items-center gap-1 text-xs',
@@ -450,11 +579,53 @@ const SortableTaskCard: React.FC<SortableTaskCardProps> = ({
                       <span>{task.comments.length}</span>
                     </div>
                   )}
+                  {linkedScreenshots.length > 0 && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigateToScreenshot(linkedScreenshots[0].id);
+                      }}
+                      className="flex items-center gap-1 text-xs text-pink-400 hover:text-pink-300 transition-colors"
+                    >
+                      <Camera size={12} />
+                      <span>{linkedScreenshots.length}</span>
+                      <ExternalLink size={10} />
+                    </button>
+                  )}
                 </div>
                 {assignee(task.assigneeId) && (
                   <Avatar src={assignee(task.assigneeId)?.avatar} alt={assignee(task.assigneeId)?.name} size="xs" />
                 )}
               </div>
+
+              {isExpanded && linkedScreenshots.length > 0 && (
+                <div className="mt-3 pt-3 border-t border-dark-700/50">
+                  <p className="text-xs text-dark-400 mb-2">
+                    关联截图 ({linkedScreenshots.length})
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {linkedScreenshots.map((screenshot: any) => (
+                      <button
+                        key={screenshot.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigateToScreenshot(screenshot.id);
+                        }}
+                        className="group relative w-20 h-14 rounded-lg overflow-hidden bg-dark-700 hover:ring-2 hover:ring-primary-500 transition-all"
+                      >
+                        <img
+                          src={screenshot.imageData}
+                          alt={screenshot.title}
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-dark-900/0 group-hover:bg-dark-900/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                          <ExternalLink size={16} className="text-white" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {isExpanded && task.comments.length > 0 && (
                 <div className="mt-3 pt-3 border-t border-dark-700/50 space-y-2">

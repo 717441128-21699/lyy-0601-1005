@@ -8,6 +8,7 @@ import {
   Bell,
   Settings,
   Plus,
+  FileText,
 } from 'lucide-react';
 import type { PageType } from '../../types';
 import { useNotificationStore } from '../../store/useNotificationStore';
@@ -25,6 +26,7 @@ const navItems: { id: PageType; label: string; icon: React.ElementType }[] = [
   { id: 'screenshots', label: '截图标注', icon: Camera },
   { id: 'meetings', label: '会议摘要', icon: Calendar },
   { id: 'favorites', label: '收藏夹', icon: Star },
+  { id: 'activities', label: '协作记录', icon: FileText },
   { id: 'notifications', label: '提醒中心', icon: Bell },
   { id: 'settings', label: '团队设置', icon: Settings },
 ];

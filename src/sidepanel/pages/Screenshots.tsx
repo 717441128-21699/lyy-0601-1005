@@ -13,10 +13,17 @@ import {
   Download,
   Check,
   ChevronLeft,
+  Plus,
+  MessageSquare,
+  CheckSquare,
+  ExternalLink,
+  Search,
 } from 'lucide-react';
-import type { Screenshot, AnnotationElement, AnnotationElementType } from '../../types';
+import type { Screenshot, AnnotationElement, AnnotationElementType, Task, Annotation } from '../../types';
 import { useScreenshotStore } from '../../store/useScreenshotStore';
 import { useUserStore } from '../../store/useUserStore';
+import { useTaskStore } from '../../store/useTaskStore';
+import { useAnnotationStore } from '../../store/useAnnotationStore';
 import { Card, CardBody } from '../../components/Card';
 import { Avatar } from '../../components/Avatar';
 import { Button, IconButton } from '../../components/Button';
@@ -44,8 +51,10 @@ const colors = [
 ];
 
 export const Screenshots: React.FC = () => {
-  const { screenshots, getFilteredScreenshots, addAnnotation, removeAnnotation, deleteScreenshot, init } = useScreenshotStore();
+  const { screenshots, getFilteredScreenshots, addAnnotation, removeAnnotation, deleteScreenshot, addLink, removeLink, init } = useScreenshotStore();
   const { members, projects, currentProjectId, setCurrentProject } = useUserStore();
+  const { tasks } = useTaskStore();
+  const { annotations } = useAnnotationStore();
 
   const [search, setSearch] = React.useState('');
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
@@ -103,9 +112,14 @@ export const Screenshots: React.FC = () => {
             screenshot={selected}
             author={author(selected.authorId)}
             project={project(selected.projectId)}
+            tasks={tasks}
+            annotations={annotations}
+            members={members}
             onBack={() => setSelectedId(null)}
             onAddAnnotation={(ann) => addAnnotation(selected.id, ann)}
             onRemoveAnnotation={(annId) => removeAnnotation(selected.id, annId)}
+            onAddLink={(refId, refType) => addLink(selected.id, refId, refType)}
+            onRemoveLink={(linkId) => removeLink(selected.id, linkId)}
             onDelete={() => {
               deleteScreenshot(selected.id);
               setSelectedId(null);
@@ -204,9 +218,14 @@ interface ScreenshotDetailProps {
   screenshot: Screenshot;
   author?: { id: string; name: string; avatar: string };
   project?: { id: string; name: string; color: string };
+  tasks: Task[];
+  annotations: Annotation[];
+  members: { id: string; name: string; avatar: string }[];
   onBack: () => void;
   onAddAnnotation: (annotation: Omit<AnnotationElement, 'id'>) => void;
   onRemoveAnnotation: (annotationId: string) => void;
+  onAddLink: (referenceId: string, referenceType: 'task' | 'annotation') => void;
+  onRemoveLink: (linkId: string) => void;
   onDelete: () => void;
 }
 
@@ -214,11 +233,44 @@ const ScreenshotDetail: React.FC<ScreenshotDetailProps> = ({
   screenshot,
   author,
   project,
+  tasks,
+  annotations,
+  members,
   onBack,
   onAddAnnotation,
   onRemoveAnnotation,
+  onAddLink,
+  onRemoveLink,
   onDelete,
 }) => {
+  const [showLinkModal, setShowLinkModal] = React.useState(false);
+  const [linkType, setLinkType] = React.useState<'task' | 'annotation'>('task');
+  const [selectedReference, setSelectedReference] = React.useState<string | null>(null);
+  const [searchReference, setSearchReference] = React.useState('');
+
+  const linkedTaskIds = screenshot.links.filter(l => l.referenceType === 'task').map(l => l.referenceId);
+  const linkedAnnotationIds = screenshot.links.filter(l => l.referenceType === 'annotation').map(l => l.referenceId);
+
+  const availableTasks = tasks.filter(t => !linkedTaskIds.includes(t.id));
+  const availableAnnotations = annotations.filter(a => !linkedAnnotationIds.includes(a.id));
+
+  const filteredTasks = availableTasks.filter(t =>
+    t.title.toLowerCase().includes(searchReference.toLowerCase()) ||
+    t.description.toLowerCase().includes(searchReference.toLowerCase())
+  );
+  const filteredAnnotations = availableAnnotations.filter(a =>
+    a.text.toLowerCase().includes(searchReference.toLowerCase()) ||
+    a.selectedText.toLowerCase().includes(searchReference.toLowerCase())
+  );
+
+  const handleAddLink = () => {
+    if (selectedReference) {
+      onAddLink(selectedReference, linkType);
+      setShowLinkModal(false);
+      setSelectedReference(null);
+      setSearchReference('');
+    }
+  };
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [isEditing, setIsEditing] = React.useState(false);
   const [selectedTool, setSelectedTool] = React.useState<AnnotationElementType>('arrow');
@@ -459,6 +511,14 @@ const ScreenshotDetail: React.FC<ScreenshotDetailProps> = ({
           <ChevronLeft size={16} />
         </IconButton>
         <h3 className="font-medium text-sm text-white flex-1 truncate">{screenshot.title}</h3>
+        <Button
+          size="xs"
+          variant="secondary"
+          leftIcon={<Link2 size={12} />}
+          onClick={() => setShowLinkModal(true)}
+        >
+          关联
+        </Button>
         <IconButton size="sm" onClick={handleDownload}>
           <Download size={16} />
         </IconButton>
@@ -607,6 +667,55 @@ const ScreenshotDetail: React.FC<ScreenshotDetailProps> = ({
           </Button>
         </div>
 
+        {screenshot.links.length > 0 && (
+          <div className="mt-3 pt-3 border-t border-dark-700/50">
+            <p className="text-xs text-dark-400 mb-2">
+              关联内容 ({screenshot.links.length})
+            </p>
+            <div className="space-y-2">
+              {screenshot.links.map(link => {
+                if (link.referenceType === 'task') {
+                  const task = tasks.find(t => t.id === link.referenceId);
+                  if (!task) return null;
+                  return (
+                    <div key={link.id} className="flex items-center justify-between gap-2 px-2 py-1.5 bg-dark-700/30 rounded-lg">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <CheckSquare size={14} className="text-purple-400 flex-shrink-0" />
+                        <span className="text-xs text-dark-200 truncate">{task.title}</span>
+                      </div>
+                      <IconButton
+                        size="xs"
+                        onClick={() => onRemoveLink(link.id)}
+                        className="flex-shrink-0"
+                      >
+                        <X size={12} />
+                      </IconButton>
+                    </div>
+                  );
+                } else {
+                  const annotation = annotations.find(a => a.id === link.referenceId);
+                  if (!annotation) return null;
+                  return (
+                    <div key={link.id} className="flex items-center justify-between gap-2 px-2 py-1.5 bg-dark-700/30 rounded-lg">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <MessageSquare size={14} className="text-blue-400 flex-shrink-0" />
+                        <span className="text-xs text-dark-200 truncate">{annotation.selectedText || annotation.text}</span>
+                      </div>
+                      <IconButton
+                        size="xs"
+                        onClick={() => onRemoveLink(link.id)}
+                        className="flex-shrink-0"
+                      >
+                        <X size={12} />
+                      </IconButton>
+                    </div>
+                  );
+                }
+              })}
+            </div>
+          </div>
+        )}
+
         {screenshot.annotations.length > 0 && (
           <div className="mt-3 pt-3 border-t border-dark-700/50">
             <p className="text-xs text-dark-400 mb-2">
@@ -635,6 +744,151 @@ const ScreenshotDetail: React.FC<ScreenshotDetailProps> = ({
           </div>
         )}
       </div>
+
+      {showLinkModal && (
+        <div className="absolute inset-0 bg-dark-900/80 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-dark-800 rounded-xl border border-dark-700 w-full max-w-md mx-4 overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-dark-700">
+              <h3 className="font-medium text-white">关联内容</h3>
+              <IconButton size="sm" onClick={() => setShowLinkModal(false)}>
+                <X size={16} />
+              </IconButton>
+            </div>
+
+            <div className="p-4 space-y-4">
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    setLinkType('task');
+                    setSelectedReference(null);
+                    setSearchReference('');
+                  }}
+                  className={clsx(
+                    'flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors',
+                    linkType === 'task'
+                      ? 'bg-primary-500 text-white'
+                      : 'bg-dark-700/50 text-dark-300 hover:bg-dark-700'
+                  )}
+                >
+                  <CheckSquare size={16} />
+                  任务
+                </button>
+                <button
+                  onClick={() => {
+                    setLinkType('annotation');
+                    setSelectedReference(null);
+                    setSearchReference('');
+                  }}
+                  className={clsx(
+                    'flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors',
+                    linkType === 'annotation'
+                      ? 'bg-primary-500 text-white'
+                      : 'bg-dark-700/50 text-dark-300 hover:bg-dark-700'
+                  )}
+                >
+                  <MessageSquare size={16} />
+                  批注
+                </button>
+              </div>
+
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-500" size={16} />
+                <input
+                  type="text"
+                  placeholder={`搜索${linkType === 'task' ? '任务' : '批注'}...`}
+                  value={searchReference}
+                  onChange={(e) => setSearchReference(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 bg-dark-700/50 border border-dark-600 rounded-lg text-sm text-dark-100 placeholder:text-dark-500 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="max-h-64 overflow-y-auto space-y-2">
+                {linkType === 'task' ? (
+                  filteredTasks.length > 0 ? (
+                    filteredTasks.map(task => (
+                      <button
+                        key={task.id}
+                        onClick={() => setSelectedReference(selectedReference === task.id ? null : task.id)}
+                        className={clsx(
+                          'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors',
+                          selectedReference === task.id
+                            ? 'bg-primary-500/20 border border-primary-500/50'
+                            : 'bg-dark-700/30 hover:bg-dark-700/50 border border-transparent'
+                        )}
+                      >
+                        <CheckSquare size={16} className={clsx(
+                          'flex-shrink-0',
+                          selectedReference === task.id ? 'text-primary-400' : 'text-purple-400'
+                        )} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-dark-200 truncate">{task.title}</p>
+                          <p className="text-xs text-dark-500 truncate">{task.description}</p>
+                        </div>
+                        {selectedReference === task.id && (
+                          <Check size={16} className="text-primary-400 flex-shrink-0" />
+                        )}
+                      </button>
+                    ))
+                  ) : (
+                    <div className="text-center py-8 text-dark-500 text-sm">
+                      没有可关联的任务
+                    </div>
+                  )
+                ) : (
+                  filteredAnnotations.length > 0 ? (
+                    filteredAnnotations.map(annotation => (
+                      <button
+                        key={annotation.id}
+                        onClick={() => setSelectedReference(selectedReference === annotation.id ? null : annotation.id)}
+                        className={clsx(
+                          'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors',
+                          selectedReference === annotation.id
+                            ? 'bg-primary-500/20 border border-primary-500/50'
+                            : 'bg-dark-700/30 hover:bg-dark-700/50 border border-transparent'
+                        )}
+                      >
+                        <MessageSquare size={16} className={clsx(
+                          'flex-shrink-0',
+                          selectedReference === annotation.id ? 'text-primary-400' : 'text-blue-400'
+                        )} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-dark-200 truncate">{annotation.selectedText || annotation.text}</p>
+                          <p className="text-xs text-dark-500 truncate">{annotation.text}</p>
+                        </div>
+                        {selectedReference === annotation.id && (
+                          <Check size={16} className="text-primary-400 flex-shrink-0" />
+                        )}
+                      </button>
+                    ))
+                  ) : (
+                    <div className="text-center py-8 text-dark-500 text-sm">
+                      没有可关联的批注
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-2 p-4 border-t border-dark-700">
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={() => setShowLinkModal(false)}
+              >
+                取消
+              </Button>
+              <Button
+                variant="primary"
+                className="flex-1"
+                onClick={handleAddLink}
+                disabled={!selectedReference}
+              >
+                确认关联
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

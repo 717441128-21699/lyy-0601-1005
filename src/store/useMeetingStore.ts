@@ -57,6 +57,7 @@ const mockMeetings: Meeting[] = [
         tags: ['性能优化', 'P0'],
         order: 0,
         comments: [],
+        screenshotLinks: [],
         createdAt: new Date(Date.now() - 7 * 86400000),
       },
       {
@@ -72,6 +73,7 @@ const mockMeetings: Meeting[] = [
         tags: ['UI设计', '新功能'],
         order: 1,
         comments: [],
+        screenshotLinks: [],
         createdAt: new Date(Date.now() - 7 * 86400000),
       },
     ],
@@ -114,6 +116,7 @@ const mockMeetings: Meeting[] = [
         tags: ['Bug', '移动端'],
         order: 0,
         comments: [],
+        screenshotLinks: [],
         createdAt: new Date(Date.now() - 3 * 86400000),
       },
     ],

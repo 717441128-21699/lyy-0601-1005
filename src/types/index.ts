@@ -62,6 +62,7 @@ export interface Task {
   tags: string[];
   order: number;
   comments: Comment[];
+  screenshotLinks: string[];
   createdAt: Date;
 }
 
@@ -90,6 +91,7 @@ export interface Screenshot {
   annotations: AnnotationElement[];
   projectId: string;
   authorId: string;
+  links: ScreenshotLink[];
   createdAt: Date;
 }
 
@@ -124,7 +126,7 @@ export interface Favorite {
   createdAt: Date;
 }
 
-export type NotificationType = 'mention' | 'reply' | 'assignment' | 'due_date' | 'task_update' | 'meeting';
+export type NotificationType = 'mention' | 'reply' | 'assignment' | 'due_date' | 'task_update' | 'meeting' | 'screenshot_annotation' | 'favorite_update';
 
 export interface Notification {
   id: string;
@@ -137,11 +139,58 @@ export interface Notification {
   createdAt: Date;
 }
 
-export type PageType = 'annotations' | 'tasks' | 'screenshots' | 'meetings' | 'favorites' | 'notifications' | 'settings';
+export type PageType = 'annotations' | 'tasks' | 'screenshots' | 'meetings' | 'favorites' | 'notifications' | 'activities' | 'settings';
 
 export interface SelectionData {
   text: string;
   xpath: string;
   rect: DOMRect;
   url: string;
+}
+
+export type ActivityType = 'annotation' | 'task' | 'screenshot' | 'favorite' | 'meeting';
+
+export interface Activity {
+  id: string;
+  type: ActivityType;
+  title: string;
+  description: string;
+  url: string;
+  projectId: string;
+  authorId: string;
+  assigneeId?: string;
+  referenceId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ActivityFilters {
+  projectId: string | null;
+  memberId: string | null;
+  types: ActivityType[];
+  dateRange: {
+    start: Date | null;
+    end: Date | null;
+  };
+  search: string;
+}
+
+export interface NotificationSettings {
+  mention: boolean;
+  reply: boolean;
+  assignment: boolean;
+  due_date: boolean;
+  task_update: boolean;
+  meeting: boolean;
+  screenshot_annotation: boolean;
+  favorite_update: boolean;
+}
+
+export interface ScreenshotLink {
+  id: string;
+  screenshotId: string;
+  referenceId: string;
+  referenceType: 'task' | 'annotation';
+  createdAt: Date;
+  createdBy: string;
 }

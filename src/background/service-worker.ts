@@ -44,8 +44,15 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     const taskId = alarm.name.replace('task-due-', '');
     const storageKey = 'collabnote_notifications';
     const taskKey = 'collabnote_tasks';
+    const clearedKey = 'collabnote_notifications_cleared';
     
-    chrome.storage.sync.get([storageKey, taskKey, 'collabnote_user'], (result) => {
+    chrome.storage.sync.get([storageKey, taskKey, 'collabnote_user', clearedKey], (result) => {
+      const cleared = result[clearedKey] ? JSON.parse(result[clearedKey]) : false;
+      
+      if (cleared) {
+        return;
+      }
+      
       const notifications = result[storageKey] ? JSON.parse(result[storageKey]) : [];
       const tasks = result[taskKey] ? JSON.parse(result[taskKey]) : [];
       const currentUser = result['collabnote_user'] ? JSON.parse(result['collabnote_user']) : null;
@@ -73,12 +80,33 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync' && changes['collabnote_notifications_cleared']) {
+    const cleared = changes['collabnote_notifications_cleared'].newValue 
+      ? JSON.parse(changes['collabnote_notifications_cleared'].newValue) 
+      : false;
+    
+    if (cleared) {
+      chrome.action.setBadgeText({ text: '' });
+      chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+    }
+  }
+
   if (area === 'sync' && changes['collabnote_notifications']) {
     const notifications = changes['collabnote_notifications'].newValue 
       ? JSON.parse(changes['collabnote_notifications'].newValue) 
       : [];
     
-    chrome.storage.sync.get(['collabnote_user'], (result) => {
+    chrome.storage.sync.get(['collabnote_user', 'collabnote_notifications_cleared'], (result) => {
+      const cleared = result['collabnote_notifications_cleared'] 
+        ? JSON.parse(result['collabnote_notifications_cleared']) 
+        : false;
+      
+      if (cleared) {
+        chrome.action.setBadgeText({ text: '' });
+        chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+        return;
+      }
+      
       const currentUser = result['collabnote_user'] ? JSON.parse(result['collabnote_user']) : null;
       const unreadCount = notifications.filter(
         (n: any) => !n.read && n.userId === (currentUser?.id || 'user-1')

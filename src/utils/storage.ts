@@ -10,6 +10,10 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'collabnote_notifications',
   MEMBERS: 'collabnote_members',
   CURRENT_PROJECT: 'collabnote_current_project',
+  ACTIVITY_FILTERS: 'collabnote_activity_filters',
+  NOTIFICATION_SETTINGS: 'collabnote_notification_settings',
+  SCREENSHOT_LINKS: 'collabnote_screenshot_links',
+  NOTIFICATIONS_CLEARED: 'collabnote_notifications_cleared',
 } as const;
 
 type StorageKey = typeof STORAGE_KEYS[keyof typeof STORAGE_KEYS];

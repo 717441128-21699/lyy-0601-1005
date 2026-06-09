@@ -7,6 +7,7 @@ import { Meetings } from './pages/Meetings';
 import { Favorites } from './pages/Favorites';
 import { Notifications } from './pages/Notifications';
 import { Settings } from './pages/Settings';
+import { Activities } from './pages/Activities';
 import { useUserStore } from '../store/useUserStore';
 import { useAnnotationStore } from '../store/useAnnotationStore';
 import { useTaskStore } from '../store/useTaskStore';
@@ -14,6 +15,7 @@ import { useScreenshotStore } from '../store/useScreenshotStore';
 import { useMeetingStore } from '../store/useMeetingStore';
 import { useFavoriteStore } from '../store/useFavoriteStore';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { useActivityStore } from '../store/useActivityStore';
 import type { PageType } from '../types';
 
 const SidepanelApp: React.FC = () => {
@@ -30,6 +32,7 @@ const SidepanelApp: React.FC = () => {
   const refreshFavorites = useFavoriteStore(state => state.refreshFromStorage);
   const initNotifications = useNotificationStore(state => state.init);
   const refreshNotifications = useNotificationStore(state => state.refreshFromStorage);
+  const initActivities = useActivityStore(state => state.init);
 
   React.useEffect(() => {
     const initializeStores = async () => {
@@ -41,11 +44,12 @@ const SidepanelApp: React.FC = () => {
         initMeetings(),
         initFavorites(),
         initNotifications(),
+        initActivities(),
       ]);
       setIsInitialized(true);
     };
     initializeStores();
-  }, [initUser, initAnnotations, initTasks, initScreenshots, initMeetings, initFavorites, initNotifications]);
+  }, [initUser, initAnnotations, initTasks, initScreenshots, initMeetings, initFavorites, initNotifications, initActivities]);
 
   React.useEffect(() => {
     const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
@@ -118,6 +122,8 @@ const SidepanelApp: React.FC = () => {
         return <Favorites />;
       case 'notifications':
         return <Notifications />;
+      case 'activities':
+        return <Activities />;
       case 'settings':
         return <Settings />;
       default:

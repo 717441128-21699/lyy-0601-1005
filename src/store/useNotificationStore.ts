@@ -1,20 +1,38 @@
 import { create } from 'zustand';
-import type { Notification } from '../types';
+import type { Notification, NotificationSettings, NotificationType } from '../types';
 import { getStorage, setStorage, STORAGE_KEYS, generateId } from '../utils/storage';
 import { useUserStore } from './useUserStore';
+
+const defaultNotificationSettings: NotificationSettings = {
+  mention: true,
+  reply: true,
+  assignment: true,
+  due_date: true,
+  task_update: true,
+  meeting: true,
+  screenshot_annotation: true,
+  favorite_update: true,
+};
 
 interface NotificationState {
   notifications: Notification[];
   isLoading: boolean;
   unreadCount: number;
+  notificationsCleared: boolean;
+  notificationSettings: NotificationSettings;
   init: () => Promise<void>;
+  initNotificationSettings: () => Promise<void>;
   refreshFromStorage: () => Promise<void>;
   addNotification: (data: Omit<Notification, 'id' | 'read' | 'createdAt'>) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
+  markNotificationsCleared: () => void;
   clearAll: () => void;
   getUnreadCount: () => number;
   getFilteredNotifications: (type?: string) => Notification[];
+  updateNotificationSetting: (key: keyof NotificationSettings, value: boolean) => Promise<void>;
+  toggleNotificationType: (key: keyof NotificationSettings) => Promise<void>;
+  refreshUnreadCount: () => void;
 }
 
 const mockNotifications: Notification[] = [
@@ -90,20 +108,41 @@ const mockNotifications: Notification[] = [
   },
 ];
 
-const calculateUnreadCount = () => {
+const calculateUnreadCount = (settings: NotificationSettings) => {
   const { currentUser } = useUserStore.getState();
+  const { notificationsCleared } = useNotificationStore.getState();
+  if (notificationsCleared) {
+    return () => 0;
+  }
   return (notifications: Notification[]) => 
-    notifications.filter(n => n.userId === currentUser?.id && !n.read).length;
+    notifications.filter(n => 
+      n.userId === currentUser?.id && 
+      !n.read && 
+      settings[n.type as keyof NotificationSettings]
+    ).length;
 };
 
 export const useNotificationStore = create<NotificationState>((set, get) => ({
   notifications: [],
   isLoading: true,
   unreadCount: 0,
+  notificationsCleared: false,
+  notificationSettings: defaultNotificationSettings,
 
   init: async () => {
+    await get().initNotificationSettings();
+    
+    const cleared = await getStorage<boolean>(STORAGE_KEYS.NOTIFICATIONS_CLEARED, false);
+    set({ notificationsCleared: cleared });
+    
+    if (cleared) {
+      set({ notifications: [], isLoading: false, unreadCount: 0 });
+      return;
+    }
+    
     const stored = await getStorage<Notification[]>(STORAGE_KEYS.NOTIFICATIONS, []);
-    const calcUnread = calculateUnreadCount();
+    const { notificationSettings } = get();
+    const calcUnread = calculateUnreadCount(notificationSettings);
     if (stored.length > 0) {
       set({ notifications: stored, isLoading: false, unreadCount: calcUnread(stored) });
     } else {
@@ -112,7 +151,21 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     }
   },
 
+  initNotificationSettings: async () => {
+    const stored = await getStorage<NotificationSettings>(
+      STORAGE_KEYS.NOTIFICATION_SETTINGS,
+      defaultNotificationSettings
+    );
+    const mergedSettings = { ...defaultNotificationSettings, ...stored };
+    set({ notificationSettings: mergedSettings });
+  },
+
   addNotification: (data) => {
+    if (get().notificationsCleared) {
+      set({ notificationsCleared: false });
+      setStorage(STORAGE_KEYS.NOTIFICATIONS_CLEARED, false);
+    }
+
     const newNotification: Notification = {
       ...data,
       id: generateId(),
@@ -121,7 +174,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     };
 
     const updated = [newNotification, ...get().notifications];
-    const calcUnread = calculateUnreadCount();
+    const { notificationSettings } = get();
+    const calcUnread = calculateUnreadCount(notificationSettings);
     set({ notifications: updated, unreadCount: calcUnread(updated) });
     setStorage(STORAGE_KEYS.NOTIFICATIONS, updated);
 
@@ -139,7 +193,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const updated = get().notifications.map(n =>
       n.id === id ? { ...n, read: true } : n
     );
-    const calcUnread = calculateUnreadCount();
+    const { notificationSettings } = get();
+    const calcUnread = calculateUnreadCount(notificationSettings);
     set({ notifications: updated, unreadCount: calcUnread(updated) });
     setStorage(STORAGE_KEYS.NOTIFICATIONS, updated);
   },
@@ -149,38 +204,90 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const updated = get().notifications.map(n =>
       n.userId === currentUser?.id ? { ...n, read: true } : n
     );
-    const calcUnread = calculateUnreadCount();
+    const { notificationSettings } = get();
+    const calcUnread = calculateUnreadCount(notificationSettings);
     set({ notifications: updated, unreadCount: calcUnread(updated) });
     setStorage(STORAGE_KEYS.NOTIFICATIONS, updated);
+  },
+
+  markNotificationsCleared: () => {
+    set({ notificationsCleared: true });
+    setStorage(STORAGE_KEYS.NOTIFICATIONS_CLEARED, true);
   },
 
   clearAll: () => {
     const { currentUser } = useUserStore.getState();
     const updated = get().notifications.filter(n => n.userId !== currentUser?.id);
-    const calcUnread = calculateUnreadCount();
+    const { notificationSettings } = get();
+    const calcUnread = calculateUnreadCount(notificationSettings);
     set({ notifications: updated, unreadCount: calcUnread(updated) });
     setStorage(STORAGE_KEYS.NOTIFICATIONS, updated);
+    get().markNotificationsCleared();
   },
 
   getUnreadCount: () => {
+    if (get().notificationsCleared) {
+      return 0;
+    }
     const { currentUser } = useUserStore.getState();
-    return get().notifications.filter(n => n.userId === currentUser?.id && !n.read).length;
+    const { notificationSettings } = get();
+    return get().notifications.filter(n => 
+      n.userId === currentUser?.id && 
+      !n.read && 
+      notificationSettings[n.type as keyof NotificationSettings]
+    ).length;
   },
 
   refreshFromStorage: async () => {
+    const cleared = await getStorage<boolean>(STORAGE_KEYS.NOTIFICATIONS_CLEARED, false);
+    set({ notificationsCleared: cleared });
+    
+    if (cleared) {
+      set({ notifications: [], unreadCount: 0, isLoading: false });
+      return;
+    }
+    
     const stored = await getStorage<Notification[]>(STORAGE_KEYS.NOTIFICATIONS, []);
-    const calcUnread = calculateUnreadCount();
+    const { notificationSettings } = get();
+    const calcUnread = calculateUnreadCount(notificationSettings);
     set({ notifications: stored, unreadCount: calcUnread(stored), isLoading: false });
   },
 
   getFilteredNotifications: (type) => {
+    if (get().notificationsCleared) {
+      return [];
+    }
     const { currentUser } = useUserStore.getState();
+    const { notificationSettings } = get();
     return get().notifications
       .filter(n => {
         const matchesUser = n.userId === currentUser?.id;
         const matchesType = !type || n.type === type;
-        return matchesUser && matchesType;
+        const matchesSettings = notificationSettings[n.type as keyof NotificationSettings];
+        return matchesUser && matchesType && matchesSettings;
       })
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  },
+
+  updateNotificationSetting: async (key, value) => {
+    const newSettings = { ...get().notificationSettings, [key]: value };
+    set({ notificationSettings: newSettings });
+    await setStorage(STORAGE_KEYS.NOTIFICATION_SETTINGS, newSettings);
+    get().refreshUnreadCount();
+  },
+
+  toggleNotificationType: async (key) => {
+    const newValue = !get().notificationSettings[key];
+    await get().updateNotificationSetting(key, newValue);
+  },
+
+  refreshUnreadCount: () => {
+    const { notificationSettings, notifications, notificationsCleared } = get();
+    if (notificationsCleared) {
+      set({ unreadCount: 0 });
+      return;
+    }
+    const calcUnread = calculateUnreadCount(notificationSettings);
+    set({ unreadCount: calcUnread(notifications) });
   },
 }));

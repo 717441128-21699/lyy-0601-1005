@@ -12,13 +12,15 @@ import {
   X,
   Check,
   ChevronDown,
+  Bell,
 } from 'lucide-react';
-import type { User, Project } from '../../types';
+import type { User, Project, NotificationSettings } from '../../types';
 import { useUserStore } from '../../store/useUserStore';
 import { useAnnotationStore } from '../../store/useAnnotationStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useScreenshotStore } from '../../store/useScreenshotStore';
 import { useMeetingStore } from '../../store/useMeetingStore';
+import { useNotificationStore } from '../../store/useNotificationStore';
 import { Card, CardBody } from '../../components/Card';
 import { Button, IconButton } from '../../components/Button';
 import { TagBadge } from '../../components/TagBadge';
@@ -54,10 +56,12 @@ export const Settings: React.FC = () => {
   const { tasks } = useTaskStore();
   const { screenshots } = useScreenshotStore();
   const { meetings } = useMeetingStore();
+  const { notificationSettings, toggleNotificationType } = useNotificationStore();
 
   const [activeTab, setActiveTab] = React.useState<TabType>('team');
   const [showAddMember, setShowAddMember] = React.useState(false);
   const [showAddProject, setShowAddProject] = React.useState(false);
+  const [showNotificationSettings, setShowNotificationSettings] = React.useState(false);
   const [newMemberName, setNewMemberName] = React.useState('');
   const [newMemberEmail, setNewMemberEmail] = React.useState('');
   const [newMemberRole, setNewMemberRole] = React.useState<'admin' | 'member' | 'guest'>('member');
@@ -108,6 +112,21 @@ export const Settings: React.FC = () => {
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const handleToggleNotificationSetting = async (key: keyof NotificationSettings) => {
+    await toggleNotificationType(key);
+  };
+
+  const notificationSettingItems = [
+    { key: 'mention' as const, label: '@提及', icon: Bell, color: 'text-accent-500' },
+    { key: 'reply' as const, label: '回复', icon: Bell, color: 'text-primary-400' },
+    { key: 'assignment' as const, label: '任务指派', icon: Bell, color: 'text-primary-500' },
+    { key: 'due_date' as const, label: '到期提醒', icon: Bell, color: 'text-warning-500' },
+    { key: 'task_update' as const, label: '任务更新', icon: Bell, color: 'text-success-500' },
+    { key: 'meeting' as const, label: '会议提醒', icon: Bell, color: 'text-accent-400' },
+    { key: 'screenshot_annotation' as const, label: '截图标注', icon: Bell, color: 'text-purple-400' },
+    { key: 'favorite_update' as const, label: '收藏更新', icon: Bell, color: 'text-yellow-400' },
+  ];
 
   return (
     <div className="h-full flex flex-col">
@@ -332,6 +351,25 @@ export const Settings: React.FC = () => {
           <div className="space-y-4">
             <h3 className="text-sm font-medium text-white">同步设置</h3>
 
+            <Card hover className="cursor-pointer" onClick={() => setShowNotificationSettings(true)}>
+              <CardBody className="p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-primary-500/20 flex items-center justify-center">
+                      <Bell size={18} className="text-primary-500" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-medium text-white">提醒规则设置</h4>
+                      <p className="text-xs text-dark-400 mt-0.5">
+                        自定义哪些类型的提醒需要通知
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronDown size={18} className="text-dark-500 rotate-[-90deg]" />
+                </div>
+              </CardBody>
+            </Card>
+
             <Card>
               <CardBody className="p-4">
                 <div className="space-y-4">
@@ -378,6 +416,66 @@ export const Settings: React.FC = () => {
           </div>
         )}
       </div>
+
+      {showNotificationSettings && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-dark-800 rounded-2xl w-full max-w-md shadow-2xl animate-slide-up max-h-[80vh] overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between p-4 border-b border-dark-700/50">
+              <h3 className="font-display text-lg font-bold text-white">提醒规则设置</h3>
+              <IconButton size="sm" onClick={() => setShowNotificationSettings(false)}>
+                <X size={16} />
+              </IconButton>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+              {notificationSettingItems.map((item) => {
+                const Icon = item.icon;
+                const isEnabled = notificationSettings[item.key];
+                return (
+                  <Card key={item.key}>
+                    <CardBody className="p-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div className={clsx(
+                            'w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0',
+                            isEnabled ? 'bg-primary-500/20' : 'bg-dark-700'
+                          )}>
+                            <Icon size={18} className={isEnabled ? item.color : 'text-dark-500'} />
+                          </div>
+                          <p className={clsx(
+                            'text-sm font-medium',
+                            isEnabled ? 'text-white' : 'text-dark-500'
+                          )}>
+                            {item.label}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => handleToggleNotificationSetting(item.key)}
+                          className={clsx(
+                            'w-11 h-6 rounded-full relative transition-colors flex-shrink-0',
+                            isEnabled ? 'bg-primary-500' : 'bg-dark-600'
+                          )}
+                        >
+                          <div className={clsx(
+                            'absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-all',
+                            isEnabled ? 'right-0.5' : 'left-0.5'
+                          )} />
+                        </button>
+                      </div>
+                    </CardBody>
+                  </Card>
+                );
+              })}
+            </div>
+
+            <div className="p-4 border-t border-dark-700/50">
+              <Button className="w-full" onClick={() => setShowNotificationSettings(false)}>
+                完成
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -41,6 +41,7 @@ const mockTasks: Task[] = [
         createdAt: new Date(Date.now() - 3600000),
       },
     ],
+    screenshotLinks: [],
     createdAt: new Date(Date.now() - 5 * 86400000),
   },
   {
@@ -56,6 +57,7 @@ const mockTasks: Task[] = [
     tags: ['UI设计', '新功能'],
     order: 1,
     comments: [],
+    screenshotLinks: [],
     createdAt: new Date(Date.now() - 3 * 86400000),
   },
   {
@@ -71,6 +73,7 @@ const mockTasks: Task[] = [
     tags: ['Bug', '移动端'],
     order: 0,
     comments: [],
+    screenshotLinks: [],
     createdAt: new Date(Date.now() - 4 * 86400000),
   },
   {
@@ -94,6 +97,7 @@ const mockTasks: Task[] = [
         createdAt: new Date(Date.now() - 1 * 86400000),
       },
     ],
+    screenshotLinks: [],
     createdAt: new Date(Date.now() - 7 * 86400000),
   },
   {
@@ -109,6 +113,7 @@ const mockTasks: Task[] = [
     tags: ['功能开发', '数据'],
     order: 2,
     comments: [],
+    screenshotLinks: [],
     createdAt: new Date(Date.now() - 2 * 86400000),
   },
   {
@@ -124,6 +129,7 @@ const mockTasks: Task[] = [
     tags: ['性能优化', '可视化'],
     order: 1,
     comments: [],
+    screenshotLinks: [],
     createdAt: new Date(Date.now() - 6 * 86400000),
   },
   {
@@ -147,6 +153,7 @@ const mockTasks: Task[] = [
         createdAt: new Date(Date.now() - 2 * 3600000),
       },
     ],
+    screenshotLinks: [],
     createdAt: new Date(Date.now() - 1 * 86400000),
   },
 ];
@@ -189,6 +196,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       tags: data.tags || [],
       order: maxOrder + 1,
       comments: [],
+      screenshotLinks: [],
       createdAt: new Date(),
     };
 

@@ -40,7 +40,7 @@ const PopupApp: React.FC = () => {
 
   React.useEffect(() => {
     const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
-      if (areaName === 'sync' && changes['collabnote_notifications']) {
+      if (areaName === 'sync' && (changes['collabnote_notifications'] || changes['collabnote_notifications_cleared'] || changes['collabnote_notification_settings'])) {
         initNotifications();
       }
     };

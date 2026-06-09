@@ -1,8 +1,9 @@
 import { create } from 'zustand';
-import type { Screenshot, AnnotationElement } from '../types';
+import type { Screenshot, AnnotationElement, ScreenshotLink } from '../types';
 import { getStorage, setStorage, STORAGE_KEYS, generateId } from '../utils/storage';
 import { getLocalStorage, setLocalStorage } from '../utils/storage';
 import { useUserStore } from './useUserStore';
+import { useTaskStore } from './useTaskStore';
 
 interface PendingScreenshot {
   imageData: string;
@@ -23,6 +24,9 @@ interface ScreenshotState {
   addAnnotation: (screenshotId: string, annotation: Omit<AnnotationElement, 'id'>) => void;
   removeAnnotation: (screenshotId: string, annotationId: string) => void;
   updateAnnotation: (screenshotId: string, annotationId: string, updates: Partial<AnnotationElement>) => void;
+  addLink: (screenshotId: string, referenceId: string, referenceType: 'task' | 'annotation') => void;
+  removeLink: (screenshotId: string, linkId: string) => void;
+  getScreenshotsByTask: (taskId: string) => Screenshot[];
   getFilteredScreenshots: (projectId: string | null, search: string) => Screenshot[];
 }
 
@@ -51,6 +55,16 @@ const mockScreenshots: Screenshot[] = [
         width: 200,
         height: 50,
         color: '#F59E0B',
+      },
+    ],
+    links: [
+      {
+        id: 'link-1',
+        screenshotId: 'shot-1',
+        referenceId: 'task-1',
+        referenceType: 'task',
+        createdAt: new Date(Date.now() - 1 * 86400000),
+        createdBy: 'user-1',
       },
     ],
     projectId: 'proj-1',
@@ -83,6 +97,7 @@ const mockScreenshots: Screenshot[] = [
         strokeWidth: 3,
       },
     ],
+    links: [],
     projectId: 'proj-3',
     authorId: 'user-4',
     createdAt: new Date(Date.now() - 5 * 86400000),
@@ -104,6 +119,7 @@ const mockScreenshots: Screenshot[] = [
         strokeWidth: 4,
       },
     ],
+    links: [],
     projectId: 'proj-2',
     authorId: 'user-2',
     createdAt: new Date(Date.now() - 1 * 86400000),
@@ -162,6 +178,7 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
       url,
       title,
       annotations: [],
+      links: [],
       projectId: currentProjectId,
       authorId: currentUser.id,
       createdAt: new Date(),
@@ -226,6 +243,65 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
     );
     set({ screenshots: updated });
     setStorage(STORAGE_KEYS.SCREENSHOTS, updated.map(s => ({ ...s, imageData: '' })));
+  },
+
+  addLink: (screenshotId, referenceId, referenceType) => {
+    const { currentUser } = useUserStore.getState();
+    if (!currentUser) return;
+
+    const newLink: ScreenshotLink = {
+      id: generateId(),
+      screenshotId,
+      referenceId,
+      referenceType,
+      createdAt: new Date(),
+      createdBy: currentUser.id,
+    };
+
+    const updated = get().screenshots.map(s =>
+      s.id === screenshotId
+        ? { ...s, links: [...s.links, newLink] }
+        : s
+    );
+    set({ screenshots: updated });
+    setStorage(STORAGE_KEYS.SCREENSHOTS, updated.map(s => ({ ...s, imageData: '' })));
+
+    if (referenceType === 'task') {
+      const { updateTask } = useTaskStore.getState();
+      const task = useTaskStore.getState().tasks.find(t => t.id === referenceId);
+      if (task) {
+        const newScreenshotLinks = [...(task.screenshotLinks || []), screenshotId];
+        updateTask(referenceId, { screenshotLinks: newScreenshotLinks });
+      }
+    }
+  },
+
+  removeLink: (screenshotId, linkId) => {
+    const screenshot = get().screenshots.find(s => s.id === screenshotId);
+    const link = screenshot?.links.find(l => l.id === linkId);
+
+    const updated = get().screenshots.map(s =>
+      s.id === screenshotId
+        ? { ...s, links: s.links.filter(l => l.id !== linkId) }
+        : s
+    );
+    set({ screenshots: updated });
+    setStorage(STORAGE_KEYS.SCREENSHOTS, updated.map(s => ({ ...s, imageData: '' })));
+
+    if (link?.referenceType === 'task') {
+      const { updateTask } = useTaskStore.getState();
+      const task = useTaskStore.getState().tasks.find(t => t.id === link.referenceId);
+      if (task) {
+        const newScreenshotLinks = (task.screenshotLinks || []).filter(id => id !== screenshotId);
+        updateTask(link.referenceId, { screenshotLinks: newScreenshotLinks });
+      }
+    }
+  },
+
+  getScreenshotsByTask: (taskId) => {
+    return get().screenshots.filter(s =>
+      s.links.some(l => l.referenceId === taskId && l.referenceType === 'task')
+    );
   },
 
   getFilteredScreenshots: (projectId, search) => {
