@@ -1,0 +1,15 @@
+/* CollabNote Content Script Styles */
+#collabnote-float-btn {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+@keyframes collabnote-fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

@@ -1,0 +1,293 @@
+import React from 'react';
+import {
+  MessageSquarePlus,
+  CheckCircle2,
+  Circle,
+  Link2,
+  MoreHorizontal,
+  User,
+  Filter,
+} from 'lucide-react';
+import type { Annotation } from '../../types';
+import { useAnnotationStore } from '../../store/useAnnotationStore';
+import { useUserStore } from '../../store/useUserStore';
+import { Card, CardBody } from '../../components/Card';
+import { Avatar, AvatarGroup } from '../../components/Avatar';
+import { Button, IconButton } from '../../components/Button';
+import { Comment, CommentInput } from '../../components/Comment';
+import { ReactionBar } from '../../components/EmojiPicker';
+import { MemberSelect } from '../../components/MemberSelect';
+import { SearchBar, ProjectFilter } from '../../components/SearchBar';
+import { TagBadge } from '../../components/TagBadge';
+import { formatDate } from '../../utils/date';
+import clsx from 'clsx';
+
+interface AnnotationsProps {
+  onQuickCreate?: () => void;
+}
+
+export const Annotations: React.FC<AnnotationsProps> = () => {
+  const { annotations, getFilteredAnnotations, toggleReaction, addComment, toggleCommentReaction, assignTo, toggleResolved } = useAnnotationStore();
+  const { members, projects, currentProjectId, setCurrentProject } = useUserStore();
+  const currentUser = useUserStore(state => state.currentUser);
+
+  const [search, setSearch] = React.useState('');
+  const [filterResolved, setFilterResolved] = React.useState<'all' | 'active' | 'resolved'>('all');
+  const [expandedId, setExpandedId] = React.useState<string | null>(null);
+  const [assigningId, setAssigningId] = React.useState<string | null>(null);
+
+  const filtered = React.useMemo(() => {
+    let result = getFilteredAnnotations(currentProjectId, search);
+    if (filterResolved === 'active') {
+      result = result.filter(a => !a.resolved);
+    } else if (filterResolved === 'resolved') {
+      result = result.filter(a => a.resolved);
+    }
+    return result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [annotations, currentProjectId, search, filterResolved, getFilteredAnnotations]);
+
+  const author = (userId: string) => members.find(m => m.id === userId);
+  const assignee = (userId?: string) => userId ? members.find(m => m.id === userId) : undefined;
+  const project = (projectId: string) => projects.find(p => p.id === projectId);
+
+  return (
+    <div className="h-full flex flex-col">
+      <div className="p-4 border-b border-dark-700/50 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-xl font-bold text-white">侧边批注</h2>
+          <Button size="sm" leftIcon={<MessageSquarePlus size={14} />}>
+            新建
+          </Button>
+        </div>
+
+        <SearchBar
+          value={search}
+          onChange={setSearch}
+          placeholder="搜索批注..."
+        />
+
+        <div className="flex items-center gap-2">
+          <ProjectFilter
+            projects={projects}
+            value={currentProjectId}
+            onChange={setCurrentProject}
+          />
+          <div className="flex items-center gap-1 ml-auto">
+            <IconButton size="sm" active={filterResolved === 'all'} onClick={() => setFilterResolved('all')}>
+              <Filter size={16} />
+            </IconButton>
+            <IconButton size="sm" active={filterResolved === 'active'} onClick={() => setFilterResolved('active')}>
+              <Circle size={16} />
+            </IconButton>
+            <IconButton size="sm" active={filterResolved === 'resolved'} onClick={() => setFilterResolved('resolved')}>
+              <CheckCircle2 size={16} />
+            </IconButton>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <MessageSquarePlus size={48} className="text-dark-600 mb-3" />
+            <p className="text-dark-400 text-sm">暂无批注</p>
+            <p className="text-dark-500 text-xs mt-1">选中网页文字即可快速创建批注</p>
+          </div>
+        ) : (
+          filtered.map((annotation, index) => (
+            <AnnotationCard
+              key={annotation.id}
+              annotation={annotation}
+              author={author(annotation.authorId)}
+              assignee={assignee(annotation.assigneeId)}
+              project={project(annotation.projectId)}
+              currentUserId={currentUser?.id || ''}
+              expanded={expandedId === annotation.id}
+              assigning={assigningId === annotation.id}
+              style={{ animationDelay: `${index * 30}ms` }}
+              onToggleExpand={() => setExpandedId(expandedId === annotation.id ? null : annotation.id)}
+              onToggleResolved={() => toggleResolved(annotation.id)}
+              onReaction={emoji => toggleReaction(annotation.id, emoji)}
+              onAssign={userId => {
+                assignTo(annotation.id, userId);
+                setAssigningId(null);
+              }}
+              onStartAssign={() => setAssigningId(assigningId === annotation.id ? null : annotation.id)}
+              onAddComment={text => addComment(annotation.id, text)}
+              onCommentReaction={(commentId, emoji) => toggleCommentReaction(annotation.id, commentId, emoji)}
+              members={members}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+interface AnnotationCardProps {
+  annotation: Annotation;
+  author?: { id: string; name: string; avatar: string };
+  assignee?: { id: string; name: string; avatar: string };
+  project?: { id: string; name: string; color: string };
+  currentUserId: string;
+  expanded: boolean;
+  assigning: boolean;
+  style?: React.CSSProperties;
+  onToggleExpand: () => void;
+  onToggleResolved: () => void;
+  onReaction: (emoji: string) => void;
+  onAssign: (userId: string | null) => void;
+  onStartAssign: () => void;
+  onAddComment: (text: string) => void;
+  onCommentReaction: (commentId: string, emoji: string) => void;
+  members: Array<{ id: string; name: string; avatar: string; email: string }>;
+}
+
+const AnnotationCard: React.FC<AnnotationCardProps> = ({
+  annotation,
+  author,
+  assignee,
+  project,
+  currentUserId,
+  expanded,
+  assigning,
+  style,
+  onToggleExpand,
+  onToggleResolved,
+  onReaction,
+  onAssign,
+  onStartAssign,
+  onAddComment,
+  onCommentReaction,
+  members,
+}) => {
+  return (
+    <Card
+      hover
+      className={clsx(
+        'animate-fade-in animate-stagger',
+        annotation.resolved && 'opacity-70'
+      )}
+      style={style}
+    >
+      <CardBody className="p-4">
+        <div className="flex items-start gap-3">
+          <Avatar src={author?.avatar} alt={author?.name} size="sm" />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-medium text-sm text-white">{author?.name}</span>
+                <span className="text-xs text-dark-500">{formatDate(annotation.createdAt)}</span>
+                {project && (
+                  <TagBadge color="default">
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: project.color }}
+                    />
+                    {project.name}
+                  </TagBadge>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                <IconButton size="xs" onClick={onToggleResolved}>
+                  {annotation.resolved ? (
+                    <CheckCircle2 size={14} className="text-success-500" />
+                  ) : (
+                    <Circle size={14} />
+                  )}
+                </IconButton>
+                <IconButton size="xs">
+                  <MoreHorizontal size={14} />
+                </IconButton>
+              </div>
+            </div>
+
+            {annotation.selectedText && (
+              <blockquote className="mb-2 pl-3 border-l-2 border-primary-500/50 bg-dark-700/30 py-1.5 pr-3 rounded-r-lg">
+                <p className="text-xs text-dark-300 italic line-clamp-2">
+                  "{annotation.selectedText}"
+                </p>
+              </blockquote>
+            )}
+
+            <p className="text-sm text-dark-200 mb-3">{annotation.text}</p>
+
+            <div className="flex items-center gap-3 mb-3">
+              <ReactionBar
+                reactions={annotation.reactions}
+                currentUserId={currentUserId}
+                onToggle={onReaction}
+              />
+
+              {assignee ? (
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <span className="text-xs text-dark-500">指派给</span>
+                  <button
+                    onClick={onStartAssign}
+                    className="flex items-center gap-1 px-2 py-0.5 bg-dark-700/50 hover:bg-dark-600 rounded-full transition-colors"
+                  >
+                    <Avatar src={assignee.avatar} alt={assignee.name} size="xs" />
+                    <span className="text-xs text-dark-300">{assignee.name}</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={onStartAssign}
+                  className="ml-auto flex items-center gap-1 px-2 py-1 text-xs text-dark-400 hover:text-primary-400 hover:bg-primary-500/10 rounded-lg transition-colors"
+                >
+                  <User size={12} />
+                  指派
+                </button>
+              )}
+            </div>
+
+            {assigning && (
+              <div className="mb-3">
+                <MemberSelect
+                  members={members as any}
+                  value={annotation.assigneeId || null}
+                  onChange={onAssign}
+                  placeholder="选择成员..."
+                />
+              </div>
+            )}
+
+            <div className="flex items-center gap-4 text-xs text-dark-500">
+              <a
+                href={annotation.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1 hover:text-primary-400 transition-colors"
+                onClick={e => e.stopPropagation()}
+              >
+                <Link2 size={12} />
+                查看原页面
+              </a>
+              <button
+                onClick={onToggleExpand}
+                className="flex items-center gap-1 hover:text-primary-400 transition-colors"
+              >
+                {annotation.comments.length} 条评论
+              </button>
+            </div>
+
+            {expanded && (
+              <div className="mt-4 pt-4 border-t border-dark-700/50 space-y-4">
+                <div className="space-y-4">
+                  {annotation.comments.map(comment => (
+                    <Comment
+                      key={comment.id}
+                      comment={comment}
+                      onReaction={emoji => onCommentReaction(comment.id, emoji)}
+                    />
+                  ))}
+                </div>
+                <CommentInput onSubmit={onAddComment} />
+              </div>
+            )}
+          </div>
+        </div>
+      </CardBody>
+    </Card>
+  );
+};

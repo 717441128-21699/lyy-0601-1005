@@ -1,0 +1,12 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" rx="10" fill="url(#grad48)"/>
+  <path d="M12 15h24M12 24h18M12 33h24" stroke="white" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="34" cy="33" r="6" fill="#F97316"/>
+  <path d="M32 33l2 2 4-4" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="grad48" x1="0" y1="0" x2="48" y2="48">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+</svg>
