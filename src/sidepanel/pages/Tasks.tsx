@@ -99,17 +99,30 @@ export const Tasks: React.FC = () => {
     setActiveId(event.active.id as string);
   };
 
-  const handleDragOver = (event: DragOverEvent) => {
+  const handleDragOver = () => {
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
-    if (!over) return;
+    
+    if (!over) {
+      setActiveId(null);
+      return;
+    }
 
     const activeId = active.id as string;
     const overId = over.id as string;
 
-    if (activeId === overId) return;
+    if (activeId === overId) {
+      setActiveId(null);
+      return;
+    }
 
     const activeTask = tasks.find(t => t.id === activeId);
-    if (!activeTask) return;
+    if (!activeTask) {
+      setActiveId(null);
+      return;
+    }
 
     let newStatus: TaskStatus | null = null;
 
@@ -122,13 +135,20 @@ export const Tasks: React.FC = () => {
       }
     }
 
-    if (!newStatus) return;
+    if (!newStatus) {
+      setActiveId(null);
+      return;
+    }
 
     const updatedTasks = tasks.map(t => 
       t.id === activeId ? { ...t, status: newStatus } : t
     );
 
     const activeIndex = updatedTasks.findIndex(t => t.id === activeId);
+    if (activeIndex === -1) {
+      setActiveId(null);
+      return;
+    }
     
     const newStatusTasks = updatedTasks.filter(t => t.status === newStatus && t.id !== activeId);
     const insertIndex = overId.startsWith('column-') 
@@ -150,9 +170,6 @@ export const Tasks: React.FC = () => {
     });
 
     updateTaskOrder(finalTasks);
-  };
-
-  const handleDragEnd = () => {
     setActiveId(null);
   };
 
@@ -165,7 +182,7 @@ export const Tasks: React.FC = () => {
   const assignee = (userId?: string) => userId ? members.find(m => m.id === userId) : undefined;
   const project = (projectId: string) => projects.find(p => p.id === projectId);
 
-  const selectedScreenshot = screenshots.find(s => s.id === selectedScreenshotId);
+  const selectedScreenshot = screenshots.find(s => s && s.id === selectedScreenshotId);
 
   return (
     <div className="h-full flex flex-col">
@@ -175,31 +192,41 @@ export const Tasks: React.FC = () => {
             <IconButton size="sm" onClick={() => setSelectedScreenshotId(null)}>
               <ChevronLeft size={16} />
             </IconButton>
-            <h3 className="font-medium text-sm text-white flex-1 truncate">{selectedScreenshot.title}</h3>
-            <a
-              href={selectedScreenshot.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 text-xs text-dark-400 hover:text-primary-400 transition-colors"
-            >
-              <ExternalLink size={12} />
-              原页面
-            </a>
+            <h3 className="font-medium text-sm text-white flex-1 truncate">{selectedScreenshot.title || '截图详情'}</h3>
+            {selectedScreenshot.url && (
+              <a
+                href={selectedScreenshot.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1 text-xs text-dark-400 hover:text-primary-400 transition-colors"
+              >
+                <ExternalLink size={12} />
+                原页面
+              </a>
+            )}
           </div>
           <div className="flex-1 overflow-auto p-4 bg-dark-900/50">
-            <img
-              src={selectedScreenshot.imageData}
-              alt={selectedScreenshot.title}
-              className="w-full rounded-lg shadow-2xl"
-            />
+            {selectedScreenshot.imageData ? (
+              <img
+                src={selectedScreenshot.imageData}
+                alt={selectedScreenshot.title || '截图'}
+                className="w-full rounded-lg shadow-2xl"
+              />
+            ) : (
+              <div className="w-full h-64 flex items-center justify-center bg-dark-800 rounded-lg">
+                <Camera size={48} className="text-dark-600" />
+              </div>
+            )}
           </div>
           <div className="p-3 border-t border-dark-700/50 bg-dark-800/50">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Avatar src={author(selectedScreenshot.authorId)?.avatar} size="sm" />
+                {author(selectedScreenshot.authorId)?.avatar && (
+                  <Avatar src={author(selectedScreenshot.authorId)?.avatar} size="sm" />
+                )}
                 <div>
-                  <p className="text-sm text-white">{author(selectedScreenshot.authorId)?.name}</p>
-                  <p className="text-xs text-dark-500">{formatDate(selectedScreenshot.createdAt)}</p>
+                  <p className="text-sm text-white">{author(selectedScreenshot.authorId)?.name || '未知用户'}</p>
+                  <p className="text-xs text-dark-500">{selectedScreenshot.createdAt ? formatDate(selectedScreenshot.createdAt) : ''}</p>
                 </div>
               </div>
               {project(selectedScreenshot.projectId) && (
@@ -212,40 +239,40 @@ export const Tasks: React.FC = () => {
                 </TagBadge>
               )}
             </div>
-            {selectedScreenshot.annotations.length > 0 && (
+            {selectedScreenshot.annotations && selectedScreenshot.annotations.length > 0 && (
               <div className="mt-3 pt-3 border-t border-dark-700/50">
                 <p className="text-xs text-dark-400 mb-2">
                   标注列表 ({selectedScreenshot.annotations.length})
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {selectedScreenshot.annotations.map((ann: any, index: number) => (
+                  {selectedScreenshot.annotations.filter(a => a).map((ann: any, index: number) => (
                     <span
-                      key={ann.id}
+                      key={ann.id || index}
                       className="px-2 py-1 text-xs rounded-lg bg-dark-700/50 text-dark-400"
                     >
                       <span
                         className="inline-block w-2 h-2 rounded-full mr-1"
-                        style={{ backgroundColor: ann.color }}
+                        style={{ backgroundColor: ann.color || '#8B5CF6' }}
                       />
-                      {ann.type} {index + 1}
+                      {ann.type || '标注'} {index + 1}
                     </span>
                   ))}
                 </div>
               </div>
             )}
-            {selectedScreenshot.links.length > 0 && (
+            {selectedScreenshot.links && selectedScreenshot.links.length > 0 && (
               <div className="mt-3 pt-3 border-t border-dark-700/50">
                 <p className="text-xs text-dark-400 mb-2">
-                  关联任务 ({selectedScreenshot.links.filter((l: any) => l.referenceType === 'task').length})
+                  关联任务 ({selectedScreenshot.links.filter((l: any) => l && l.referenceType === 'task').length})
                 </p>
                 <div className="space-y-2">
-                  {selectedScreenshot.links.filter((l: any) => l.referenceType === 'task').map((link: any) => {
-                    const linkedTask = tasks.find(t => t.id === link.referenceId);
+                  {selectedScreenshot.links.filter((l: any) => l && l.referenceType === 'task').map((link: any) => {
+                    const linkedTask = tasks.find(t => t && t.id === link.referenceId);
                     if (!linkedTask) return null;
                     return (
                       <div key={link.id} className="flex items-center gap-2 px-2 py-1.5 bg-dark-700/30 rounded-lg">
                         <CheckSquare size={14} className="text-purple-400" />
-                        <span className="text-xs text-dark-200 truncate">{linkedTask.title}</span>
+                        <span className="text-xs text-dark-200 truncate">{linkedTask.title || '未命名任务'}</span>
                       </div>
                     );
                   })}
@@ -444,9 +471,9 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
                 index={index}
                 isActive={activeId === task.id}
                 isExpanded={expandedId === task.id}
-                author={author(task.authorId)}
-                assignee={assignee(task.assigneeId)}
-                project={project(task.projectId)}
+                author={author}
+                assignee={assignee}
+                project={project}
                 screenshots={screenshots}
                 onToggleExpand={() => onExpand(expandedId === task.id ? null : task.id)}
                 onUpdateTask={onUpdateTask}
@@ -488,7 +515,7 @@ const SortableTaskCard: React.FC<SortableTaskCardProps> = ({
   isActive,
   isExpanded,
   author,
-  screenshots,
+  screenshots = [],
   assignee,
   project,
   onNavigateToScreenshot,
@@ -496,7 +523,9 @@ const SortableTaskCard: React.FC<SortableTaskCardProps> = ({
   onUpdateTask,
 }) => {
   const linkedScreenshots = screenshots.filter(s =>
-    s.links.some((l: any) => l.referenceId === task.id && l.referenceType === 'task')
+    s && s.links && s.links.some((l: any) => 
+      l && l.referenceId === task.id && l.referenceType === 'task'
+    )
   );
   const {
     attributes,

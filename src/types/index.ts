@@ -43,6 +43,7 @@ export interface Annotation {
   comments: Comment[];
   reactions: { emoji: string; userId: string }[];
   resolved: boolean;
+  screenshotLinks: string[];
   createdAt: Date;
 }
 

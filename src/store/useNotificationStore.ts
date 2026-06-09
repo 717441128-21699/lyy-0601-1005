@@ -161,6 +161,13 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   },
 
   addNotification: (data) => {
+    const { notificationSettings } = get();
+    const typeKey = data.type as keyof NotificationSettings;
+    
+    if (!notificationSettings[typeKey]) {
+      return;
+    }
+
     if (get().notificationsCleared) {
       set({ notificationsCleared: false });
       setStorage(STORAGE_KEYS.NOTIFICATIONS_CLEARED, false);
@@ -174,7 +181,6 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     };
 
     const updated = [newNotification, ...get().notifications];
-    const { notificationSettings } = get();
     const calcUnread = calculateUnreadCount(notificationSettings);
     set({ notifications: updated, unreadCount: calcUnread(updated) });
     setStorage(STORAGE_KEYS.NOTIFICATIONS, updated);

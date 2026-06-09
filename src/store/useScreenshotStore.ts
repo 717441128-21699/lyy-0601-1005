@@ -4,6 +4,7 @@ import { getStorage, setStorage, STORAGE_KEYS, generateId } from '../utils/stora
 import { getLocalStorage, setLocalStorage } from '../utils/storage';
 import { useUserStore } from './useUserStore';
 import { useTaskStore } from './useTaskStore';
+import { useAnnotationStore } from './useAnnotationStore';
 
 interface PendingScreenshot {
   imageData: string;
@@ -274,6 +275,15 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
         updateTask(referenceId, { screenshotLinks: newScreenshotLinks });
       }
     }
+
+    if (referenceType === 'annotation') {
+      const { updateAnnotation } = useAnnotationStore.getState();
+      const annotation = useAnnotationStore.getState().annotations.find(a => a.id === referenceId);
+      if (annotation) {
+        const newScreenshotLinks = [...(annotation.screenshotLinks || []), screenshotId];
+        updateAnnotation(referenceId, { screenshotLinks: newScreenshotLinks });
+      }
+    }
   },
 
   removeLink: (screenshotId, linkId) => {
@@ -294,6 +304,15 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
       if (task) {
         const newScreenshotLinks = (task.screenshotLinks || []).filter(id => id !== screenshotId);
         updateTask(link.referenceId, { screenshotLinks: newScreenshotLinks });
+      }
+    }
+
+    if (link?.referenceType === 'annotation') {
+      const { updateAnnotation } = useAnnotationStore.getState();
+      const annotation = useAnnotationStore.getState().annotations.find(a => a.id === link.referenceId);
+      if (annotation) {
+        const newScreenshotLinks = (annotation.screenshotLinks || []).filter(id => id !== screenshotId);
+        updateAnnotation(link.referenceId, { screenshotLinks: newScreenshotLinks });
       }
     }
   },

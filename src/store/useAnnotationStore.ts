@@ -61,6 +61,7 @@ const mockAnnotations: Annotation[] = [
       { emoji: '💡', userId: 'user-3' },
     ],
     resolved: false,
+    screenshotLinks: [],
     createdAt: new Date('2024-06-01T10:00:00'),
   },
   {
@@ -83,6 +84,7 @@ const mockAnnotations: Annotation[] = [
     ],
     reactions: [{ emoji: '👀', userId: 'user-1' }],
     resolved: true,
+    screenshotLinks: [],
     createdAt: new Date('2024-06-02T14:00:00'),
   },
   {
@@ -97,6 +99,7 @@ const mockAnnotations: Annotation[] = [
     comments: [],
     reactions: [{ emoji: '🔥', userId: 'user-1' }, { emoji: '🚀', userId: 'user-2' }],
     resolved: false,
+    screenshotLinks: [],
     createdAt: new Date('2024-06-03T09:00:00'),
   },
   {
@@ -119,6 +122,7 @@ const mockAnnotations: Annotation[] = [
     ],
     reactions: [],
     resolved: false,
+    screenshotLinks: [],
     createdAt: new Date('2024-06-03T16:00:00'),
   },
 ];
@@ -180,6 +184,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
       }] : [],
       reactions: [],
       resolved: false,
+      screenshotLinks: [],
       createdAt: new Date(),
     };
 
@@ -204,6 +209,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
       comments: [],
       reactions: [],
       resolved: false,
+      screenshotLinks: [],
       createdAt: new Date(),
     };
 

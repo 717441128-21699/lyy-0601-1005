@@ -39,6 +39,32 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
+const getNotificationSettings = (callback: (settings: any) => void) => {
+  chrome.storage.sync.get(['collabnote_notification_settings'], (result) => {
+    const defaultSettings = {
+      mention: true,
+      reply: true,
+      assignment: true,
+      due_date: true,
+      task_update: true,
+      meeting: true,
+      screenshot_annotation: true,
+      favorite_update: true,
+    };
+    const stored = result['collabnote_notification_settings'] 
+      ? JSON.parse(result['collabnote_notification_settings']) 
+      : {};
+    callback({ ...defaultSettings, ...stored });
+  });
+};
+
+const calculateUnreadCount = (notifications: any[], currentUser: any, settings: any, cleared: boolean) => {
+  if (cleared) return 0;
+  return notifications.filter(
+    (n: any) => !n.read && n.userId === (currentUser?.id || 'user-1') && settings[n.type]
+  ).length;
+};
+
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name.startsWith('task-due-')) {
     const taskId = alarm.name.replace('task-due-', '');
@@ -53,31 +79,67 @@ chrome.alarms.onAlarm.addListener((alarm) => {
         return;
       }
       
-      const notifications = result[storageKey] ? JSON.parse(result[storageKey]) : [];
-      const tasks = result[taskKey] ? JSON.parse(result[taskKey]) : [];
-      const currentUser = result['collabnote_user'] ? JSON.parse(result['collabnote_user']) : null;
-      const task = tasks.find((t: any) => t.id === taskId);
-      
-      const newNotification = {
-        id: `notif-${Date.now()}`,
-        type: 'due_date',
-        content: task ? `任务「${task.title}」明天到期` : '有任务即将到期',
-        referenceId: taskId,
-        referenceType: 'task',
-        read: false,
-        userId: task?.assigneeId || task?.authorId || currentUser?.id || 'user-1',
-        createdAt: new Date().toISOString(),
-      };
-      
-      const updated = [newNotification, ...notifications];
-      chrome.storage.sync.set({ [storageKey]: JSON.stringify(updated) });
-      
-      const unreadCount = updated.filter((n: any) => !n.read && n.userId === (currentUser?.id || 'user-1')).length;
-      chrome.action.setBadgeText({ text: unreadCount > 0 ? String(unreadCount) : '' });
-      chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+      getNotificationSettings((settings) => {
+        if (!settings.due_date) {
+          return;
+        }
+        
+        const notifications = result[storageKey] ? JSON.parse(result[storageKey]) : [];
+        const tasks = result[taskKey] ? JSON.parse(result[taskKey]) : [];
+        const currentUser = result['collabnote_user'] ? JSON.parse(result['collabnote_user']) : null;
+        const task = tasks.find((t: any) => t.id === taskId);
+        
+        const newNotification = {
+          id: `notif-${Date.now()}`,
+          type: 'due_date',
+          content: task ? `任务「${task.title}」明天到期` : '有任务即将到期',
+          referenceId: taskId,
+          referenceType: 'task',
+          read: false,
+          userId: task?.assigneeId || task?.authorId || currentUser?.id || 'user-1',
+          createdAt: new Date().toISOString(),
+        };
+        
+        const updated = [newNotification, ...notifications];
+        chrome.storage.sync.set({ [storageKey]: JSON.stringify(updated) });
+        
+        const unreadCount = calculateUnreadCount(updated, currentUser, settings, cleared);
+        chrome.action.setBadgeText({ text: unreadCount > 0 ? String(unreadCount) : '' });
+        chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+      });
     });
   }
 });
+
+const updateBadgeCount = () => {
+  chrome.storage.sync.get([
+    'collabnote_notifications', 
+    'collabnote_user', 
+    'collabnote_notifications_cleared',
+    'collabnote_notification_settings'
+  ], (result) => {
+    const cleared = result['collabnote_notifications_cleared'] 
+      ? JSON.parse(result['collabnote_notifications_cleared']) 
+      : false;
+    
+    if (cleared) {
+      chrome.action.setBadgeText({ text: '' });
+      chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+      return;
+    }
+    
+    getNotificationSettings((settings) => {
+      const notifications = result['collabnote_notifications'] 
+        ? JSON.parse(result['collabnote_notifications']) 
+        : [];
+      const currentUser = result['collabnote_user'] ? JSON.parse(result['collabnote_user']) : null;
+      const unreadCount = calculateUnreadCount(notifications, currentUser, settings, cleared);
+      
+      chrome.action.setBadgeText({ text: unreadCount > 0 ? String(unreadCount) : '' });
+      chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+    });
+  });
+};
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && changes['collabnote_notifications_cleared']) {
@@ -88,33 +150,17 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (cleared) {
       chrome.action.setBadgeText({ text: '' });
       chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+    } else {
+      updateBadgeCount();
     }
   }
 
   if (area === 'sync' && changes['collabnote_notifications']) {
-    const notifications = changes['collabnote_notifications'].newValue 
-      ? JSON.parse(changes['collabnote_notifications'].newValue) 
-      : [];
-    
-    chrome.storage.sync.get(['collabnote_user', 'collabnote_notifications_cleared'], (result) => {
-      const cleared = result['collabnote_notifications_cleared'] 
-        ? JSON.parse(result['collabnote_notifications_cleared']) 
-        : false;
-      
-      if (cleared) {
-        chrome.action.setBadgeText({ text: '' });
-        chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
-        return;
-      }
-      
-      const currentUser = result['collabnote_user'] ? JSON.parse(result['collabnote_user']) : null;
-      const unreadCount = notifications.filter(
-        (n: any) => !n.read && n.userId === (currentUser?.id || 'user-1')
-      ).length;
-      
-      chrome.action.setBadgeText({ text: unreadCount > 0 ? String(unreadCount) : '' });
-      chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
-    });
+    updateBadgeCount();
+  }
+
+  if (area === 'sync' && changes['collabnote_notification_settings']) {
+    updateBadgeCount();
   }
 });
 

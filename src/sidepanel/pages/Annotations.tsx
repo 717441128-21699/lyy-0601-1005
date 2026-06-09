@@ -9,10 +9,16 @@ import {
   Filter,
   X,
   UserPlus,
+  Camera,
+  ExternalLink,
+  ChevronLeft,
+  CheckSquare,
 } from 'lucide-react';
 import type { Annotation } from '../../types';
 import { useAnnotationStore } from '../../store/useAnnotationStore';
 import { useUserStore } from '../../store/useUserStore';
+import { useScreenshotStore } from '../../store/useScreenshotStore';
+import { useTaskStore } from '../../store/useTaskStore';
 import { Card, CardBody } from '../../components/Card';
 import { Avatar, AvatarGroup } from '../../components/Avatar';
 import { Button, IconButton } from '../../components/Button';
@@ -44,12 +50,25 @@ export const Annotations: React.FC<AnnotationsProps> = () => {
   } = useAnnotationStore();
   const { members, projects, currentProjectId, setCurrentProject } = useUserStore();
   const currentUser = useUserStore(state => state.currentUser);
+  const { screenshots } = useScreenshotStore();
+  const { tasks } = useTaskStore();
 
   const [search, setSearch] = React.useState('');
   const [filterResolved, setFilterResolved] = React.useState<'all' | 'active' | 'resolved'>('all');
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
   const [assigningId, setAssigningId] = React.useState<string | null>(null);
   const [pendingComment, setPendingComment] = React.useState('');
+  const [selectedScreenshotId, setSelectedScreenshotId] = React.useState<string | null>(null);
+
+  const handleNavigateToScreenshot = (screenshotId: string) => {
+    setSelectedScreenshotId(screenshotId);
+  };
+
+  const author = (userId: string) => members.find(m => m.id === userId);
+  const assignee = (userId?: string) => userId ? members.find(m => m.id === userId) : undefined;
+  const project = (projectId: string) => projects.find(p => p.id === projectId);
+
+  const selectedScreenshot = screenshots.find(s => s && s.id === selectedScreenshotId);
 
   React.useEffect(() => {
     checkPendingAnnotation();
@@ -65,13 +84,119 @@ export const Annotations: React.FC<AnnotationsProps> = () => {
     return result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [annotations, currentProjectId, search, filterResolved, getFilteredAnnotations]);
 
-  const author = (userId: string) => members.find(m => m.id === userId);
-  const assignee = (userId?: string) => userId ? members.find(m => m.id === userId) : undefined;
-  const project = (projectId: string) => projects.find(p => p.id === projectId);
-
   return (
     <div className="h-full flex flex-col">
-      <div className="p-4 border-b border-dark-700/50 space-y-4">
+      {selectedScreenshot ? (
+        <div className="h-full flex flex-col bg-dark-800">
+          <div className="flex items-center gap-2 p-3 border-b border-dark-700/50">
+            <IconButton size="sm" onClick={() => setSelectedScreenshotId(null)}>
+              <ChevronLeft size={16} />
+            </IconButton>
+            <h3 className="font-medium text-sm text-white flex-1 truncate">{selectedScreenshot.title || '截图详情'}</h3>
+            {selectedScreenshot.url && (
+              <a
+                href={selectedScreenshot.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1 text-xs text-dark-400 hover:text-primary-400 transition-colors"
+              >
+                <ExternalLink size={12} />
+                原页面
+              </a>
+            )}
+          </div>
+          <div className="flex-1 overflow-auto p-4 bg-dark-900/50">
+            {selectedScreenshot.imageData ? (
+              <img
+                src={selectedScreenshot.imageData}
+                alt={selectedScreenshot.title || '截图'}
+                className="w-full rounded-lg shadow-2xl"
+              />
+            ) : (
+              <div className="w-full h-64 flex items-center justify-center bg-dark-800 rounded-lg">
+                <Camera size={48} className="text-dark-600" />
+              </div>
+            )}
+          </div>
+          <div className="p-3 border-t border-dark-700/50 bg-dark-800/50">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                {author(selectedScreenshot.authorId)?.avatar && (
+                  <Avatar src={author(selectedScreenshot.authorId)?.avatar} size="sm" />
+                )}
+                <div>
+                  <p className="text-sm text-white">{author(selectedScreenshot.authorId)?.name || '未知用户'}</p>
+                  <p className="text-xs text-dark-500">{selectedScreenshot.createdAt ? formatDate(selectedScreenshot.createdAt) : ''}</p>
+                </div>
+              </div>
+              {project(selectedScreenshot.projectId) && (
+                <TagBadge color="default">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: project(selectedScreenshot.projectId)?.color }}
+                  />
+                  {project(selectedScreenshot.projectId)?.name}
+                </TagBadge>
+              )}
+            </div>
+            {selectedScreenshot.annotations && selectedScreenshot.annotations.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-dark-700/50">
+                <p className="text-xs text-dark-400 mb-2">
+                  标注列表 ({selectedScreenshot.annotations.length})
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedScreenshot.annotations.filter(a => a).map((ann: any, index: number) => (
+                    <span
+                      key={ann.id || index}
+                      className="px-2 py-1 text-xs rounded-lg bg-dark-700/50 text-dark-400"
+                    >
+                      <span
+                        className="inline-block w-2 h-2 rounded-full mr-1"
+                        style={{ backgroundColor: ann.color || '#8B5CF6' }}
+                      />
+                      {ann.type || '标注'} {index + 1}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {selectedScreenshot.links && selectedScreenshot.links.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-dark-700/50">
+                <p className="text-xs text-dark-400 mb-2">
+                  关联内容 ({selectedScreenshot.links.filter((l: any) => l).length})
+                </p>
+                <div className="space-y-2">
+                  {selectedScreenshot.links.filter((l: any) => l).map((link: any) => {
+                    if (link.referenceType === 'task') {
+                      const linkedTask = tasks.find(t => t && t.id === link.referenceId);
+                      if (!linkedTask) return null;
+                      return (
+                        <div key={link.id} className="flex items-center gap-2 px-2 py-1.5 bg-dark-700/30 rounded-lg">
+                          <CheckSquare size={14} className="text-purple-400" />
+                          <span className="text-xs text-dark-200 truncate">{linkedTask.title || '未命名任务'}</span>
+                        </div>
+                      );
+                    }
+                    if (link.referenceType === 'annotation') {
+                      const linkedAnnotation = annotations.find(a => a && a.id === link.referenceId);
+                      if (!linkedAnnotation) return null;
+                      return (
+                        <div key={link.id} className="flex items-center gap-2 px-2 py-1.5 bg-dark-700/30 rounded-lg">
+                          <MessageSquarePlus size={14} className="text-blue-400" />
+                          <span className="text-xs text-dark-200 truncate">{linkedAnnotation.text || '未命名批注'}</span>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="p-4 border-b border-dark-700/50 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl font-bold text-white">侧边批注</h2>
           <Button size="sm" leftIcon={<MessageSquarePlus size={14} />}>
@@ -186,6 +311,7 @@ export const Annotations: React.FC<AnnotationsProps> = () => {
               currentUserId={currentUser?.id || ''}
               expanded={expandedId === annotation.id}
               assigning={assigningId === annotation.id}
+              screenshots={screenshots}
               style={{ animationDelay: `${index * 30}ms` }}
               onToggleExpand={() => setExpandedId(expandedId === annotation.id ? null : annotation.id)}
               onToggleResolved={() => toggleResolved(annotation.id)}
@@ -197,11 +323,14 @@ export const Annotations: React.FC<AnnotationsProps> = () => {
               onStartAssign={() => setAssigningId(assigningId === annotation.id ? null : annotation.id)}
               onAddComment={text => addComment(annotation.id, text)}
               onCommentReaction={(commentId, emoji) => toggleCommentReaction(annotation.id, commentId, emoji)}
+              onNavigateToScreenshot={handleNavigateToScreenshot}
               members={members}
             />
           ))
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };
@@ -214,6 +343,7 @@ interface AnnotationCardProps {
   currentUserId: string;
   expanded: boolean;
   assigning: boolean;
+  screenshots: any[];
   style?: React.CSSProperties;
   onToggleExpand: () => void;
   onToggleResolved: () => void;
@@ -222,6 +352,7 @@ interface AnnotationCardProps {
   onStartAssign: () => void;
   onAddComment: (text: string) => void;
   onCommentReaction: (commentId: string, emoji: string) => void;
+  onNavigateToScreenshot: (screenshotId: string) => void;
   members: Array<{ id: string; name: string; avatar: string; email: string }>;
 }
 
@@ -233,6 +364,7 @@ const AnnotationCard: React.FC<AnnotationCardProps> = ({
   currentUserId,
   expanded,
   assigning,
+  screenshots = [],
   style,
   onToggleExpand,
   onToggleResolved,
@@ -241,8 +373,14 @@ const AnnotationCard: React.FC<AnnotationCardProps> = ({
   onStartAssign,
   onAddComment,
   onCommentReaction,
+  onNavigateToScreenshot,
   members,
 }) => {
+  const linkedScreenshots = screenshots.filter(s =>
+    s && s.links && s.links.some((l: any) => 
+      l && l.referenceId === annotation.id && l.referenceType === 'annotation'
+    )
+  );
   return (
     <Card
       hover
@@ -334,7 +472,7 @@ const AnnotationCard: React.FC<AnnotationCardProps> = ({
               </div>
             )}
 
-            <div className="flex items-center gap-4 text-xs text-dark-500">
+            <div className="flex items-center gap-4 text-xs text-dark-500 flex-wrap">
               <a
                 href={annotation.url}
                 target="_blank"
@@ -351,7 +489,49 @@ const AnnotationCard: React.FC<AnnotationCardProps> = ({
               >
                 {annotation.comments.length} 条评论
               </button>
+              {linkedScreenshots.length > 0 && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onNavigateToScreenshot(linkedScreenshots[0].id);
+                  }}
+                  className="flex items-center gap-1 text-pink-400 hover:text-pink-300 transition-colors"
+                >
+                  <Camera size={12} />
+                  {linkedScreenshots.length} 张截图
+                  <ExternalLink size={10} />
+                </button>
+              )}
             </div>
+
+            {expanded && linkedScreenshots.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-dark-700/50">
+                <p className="text-xs text-dark-400 mb-2">
+                  关联截图 ({linkedScreenshots.length})
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {linkedScreenshots.map((screenshot: any) => (
+                    <button
+                      key={screenshot.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigateToScreenshot(screenshot.id);
+                      }}
+                      className="group relative w-20 h-14 rounded-lg overflow-hidden bg-dark-700 hover:ring-2 hover:ring-primary-500 transition-all"
+                    >
+                      <img
+                        src={screenshot.imageData}
+                        alt={screenshot.title}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-dark-900/0 group-hover:bg-dark-900/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                        <ExternalLink size={16} className="text-white" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {expanded && (
               <div className="mt-4 pt-4 border-t border-dark-700/50 space-y-4">
