@@ -3,11 +3,23 @@ import type { Annotation, Comment, SelectionData } from '../types';
 import { getStorage, setStorage, STORAGE_KEYS, generateId } from '../utils/storage';
 import { useUserStore } from './useUserStore';
 
+interface PendingAnnotation {
+  text: string;
+  url: string;
+  xpath: string;
+  rect: { top: number; left: number; width: number; height: number } | null;
+  timestamp: number;
+}
+
 interface AnnotationState {
   annotations: Annotation[];
   isLoading: boolean;
+  pendingAnnotation: PendingAnnotation | null;
   init: () => Promise<void>;
   addAnnotation: (data: SelectionData, text: string) => void;
+  addAnnotationFromPending: (pending: PendingAnnotation, comment?: string) => void;
+  clearPendingAnnotation: () => void;
+  checkPendingAnnotation: () => Promise<PendingAnnotation | null>;
   updateAnnotation: (id: string, updates: Partial<Annotation>) => void;
   deleteAnnotation: (id: string) => void;
   addComment: (annotationId: string, text: string) => void;
@@ -114,6 +126,7 @@ const mockAnnotations: Annotation[] = [
 export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   annotations: [],
   isLoading: true,
+  pendingAnnotation: null,
 
   init: async () => {
     const stored = await getStorage<Annotation[]>(STORAGE_KEYS.ANNOTATIONS, []);
@@ -123,6 +136,57 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
       await setStorage(STORAGE_KEYS.ANNOTATIONS, mockAnnotations);
       set({ annotations: mockAnnotations, isLoading: false });
     }
+  },
+
+  checkPendingAnnotation: async () => {
+    return new Promise((resolve) => {
+      chrome.storage.local.get(['pendingAnnotation'], (result) => {
+        const pending = result.pendingAnnotation;
+        if (pending && Date.now() - pending.timestamp < 5 * 60 * 1000) {
+          set({ pendingAnnotation: pending });
+          resolve(pending);
+        } else {
+          chrome.storage.local.remove(['pendingAnnotation']);
+          set({ pendingAnnotation: null });
+          resolve(null);
+        }
+      });
+    });
+  },
+
+  clearPendingAnnotation: () => {
+    chrome.storage.local.remove(['pendingAnnotation']);
+    set({ pendingAnnotation: null });
+  },
+
+  addAnnotationFromPending: (pending, comment = '') => {
+    const { currentUser, currentProjectId } = useUserStore.getState();
+    if (!currentUser || !currentProjectId) return;
+
+    const newAnnotation: Annotation = {
+      id: generateId(),
+      text: comment || `关于"${pending.text}"的批注`,
+      selectedText: pending.text,
+      url: pending.url,
+      xpath: pending.xpath,
+      projectId: currentProjectId,
+      authorId: currentUser.id,
+      comments: comment ? [{
+        id: generateId(),
+        text: comment,
+        authorId: currentUser.id,
+        reactions: [],
+        createdAt: new Date(),
+      }] : [],
+      reactions: [],
+      resolved: false,
+      createdAt: new Date(),
+    };
+
+    const updated = [newAnnotation, ...get().annotations];
+    set({ annotations: updated, pendingAnnotation: null });
+    setStorage(STORAGE_KEYS.ANNOTATIONS, updated);
+    chrome.storage.local.remove(['pendingAnnotation']);
   },
 
   addAnnotation: (data, text) => {

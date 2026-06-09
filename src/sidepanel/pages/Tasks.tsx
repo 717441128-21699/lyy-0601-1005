@@ -101,31 +101,41 @@ export const Tasks: React.FC = () => {
 
     if (!activeTask) return;
 
+    let newStatus = activeTask.status;
+    let targetIndex = -1;
+
     if (overId.startsWith('column-')) {
-      const newStatus = overId.replace('column-', '') as TaskStatus;
+      newStatus = overId.replace('column-', '') as TaskStatus;
       if (activeTask.status !== newStatus) {
-        updateTaskStatus(activeId, newStatus);
+        const statusTasks = tasks.filter(t => t.status === newStatus);
+        targetIndex = statusTasks.length;
+      } else {
+        return;
       }
+    } else if (overTask) {
+      newStatus = overTask.status;
+      targetIndex = tasks.findIndex(t => t.id === overId);
+    } else {
       return;
     }
 
-    if (!overTask) return;
+    const updatedTasks = tasks.map(t => 
+      t.id === activeId ? { ...t, status: newStatus } : t
+    );
 
-    if (activeTask.status !== overTask.status) {
-      updateTaskStatus(activeId, overTask.status);
+    const activeIndex = updatedTasks.findIndex(t => t.id === activeId);
+    let finalTasks = [...updatedTasks];
+    
+    if (targetIndex >= 0 && activeIndex !== targetIndex) {
+      finalTasks = arrayMove(updatedTasks, activeIndex, targetIndex);
     }
 
-    const activeIndex = tasks.findIndex(t => t.id === activeId);
-    const overIndex = tasks.findIndex(t => t.id === overId);
+    const statusTasks = finalTasks.filter(t => t.status === newStatus);
+    statusTasks.forEach((t, i) => {
+      t.order = i;
+    });
 
-    if (activeIndex !== overIndex) {
-      const reordered = arrayMove(tasks, activeIndex, overIndex);
-      const statusTasks = reordered.filter(t => t.status === overTask.status);
-      statusTasks.forEach((t, i) => {
-        t.order = i;
-      });
-      updateTaskOrder(reordered);
-    }
+    updateTaskOrder(finalTasks);
   };
 
   const handleDragEnd = () => {

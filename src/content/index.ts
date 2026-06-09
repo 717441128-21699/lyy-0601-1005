@@ -60,6 +60,26 @@ function showFloatingButton(x: number, y: number) {
   document.head.appendChild(style);
 
   btn.querySelector('button')?.addEventListener('click', () => {
+    const selection = window.getSelection();
+    if (selection && selection.toString().trim()) {
+      const range = selection.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+      
+      const pendingAnnotation = {
+        text: selection.toString().trim(),
+        url: window.location.href,
+        xpath: getXPath(range.startContainer),
+        rect: {
+          top: rect.top,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height,
+        },
+        timestamp: Date.now(),
+      };
+      
+      chrome.storage.local.set({ pendingAnnotation });
+    }
     chrome.runtime.sendMessage({ type: 'OPEN_SIDEPANEL' });
     btn.remove();
   });
@@ -74,6 +94,24 @@ function showFloatingButton(x: number, y: number) {
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message.type === 'CREATE_ANNOTATION' && message.payload?.text) {
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    const rect = range?.getBoundingClientRect();
+    
+    const pendingAnnotation = {
+      text: message.payload.text,
+      url: window.location.href,
+      xpath: range ? getXPath(range.startContainer) : '',
+      rect: rect ? {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      } : null,
+      timestamp: Date.now(),
+    };
+    
+    chrome.storage.local.set({ pendingAnnotation });
     chrome.runtime.sendMessage({ type: 'OPEN_SIDEPANEL' });
   }
 
@@ -82,18 +120,34 @@ chrome.runtime.onMessage.addListener((message) => {
   }
 
   if (message.type === 'ADD_FAVORITE') {
-    chrome.storage.local.get(['favorites'], (result) => {
-      const favorites = result.favorites || [];
+    const storageKey = 'collabnote_favorites';
+    const userKey = 'collabnote_user';
+    
+    chrome.storage.sync.get([storageKey, userKey], (result) => {
+      const storedFavorites = result[storageKey] ? JSON.parse(result[storageKey]) : [];
+      const currentUser = result[userKey] ? JSON.parse(result[userKey]) : null;
+      const currentUrl = window.location.href;
+      
+      const existing = storedFavorites.find((f: any) => 
+        f.url === currentUrl && f.userId === (currentUser?.id || 'user-1')
+      );
+      
+      if (existing) {
+        return;
+      }
+      
       const newFavorite = {
         id: `fav-${Date.now()}`,
-        url: window.location.href,
+        url: currentUrl,
         title: document.title,
-        favIconUrl: `https://www.google.com/s2/favicons?domain=${window.location.hostname}&sz=32`,
+        favicon: `https://www.google.com/s2/favicons?domain=${window.location.hostname}&sz=32`,
         tags: [],
+        userId: currentUser?.id || 'user-1',
         createdAt: new Date().toISOString(),
       };
-      favorites.unshift(newFavorite);
-      chrome.storage.local.set({ favorites });
+      
+      const updatedFavorites = [newFavorite, ...storedFavorites];
+      chrome.storage.sync.set({ [storageKey]: JSON.stringify(updatedFavorites) });
     });
   }
 });
@@ -189,19 +243,14 @@ function startScreenshotMode() {
         
         const dataUrl = await captureScreenshot(left, top, width, height);
         
-        chrome.storage.local.get(['screenshots'], (result) => {
-          const screenshots = result.screenshots || [];
-          const newScreenshot = {
-            id: `shot-${Date.now()}`,
-            url: window.location.href,
-            title: document.title,
-            imageData: dataUrl,
-            annotations: [],
-            createdAt: new Date().toISOString(),
-          };
-          screenshots.unshift(newScreenshot);
-          chrome.storage.local.set({ screenshots });
-        });
+        const pendingScreenshot = {
+          imageData: dataUrl,
+          url: window.location.href,
+          title: document.title,
+          timestamp: Date.now(),
+        };
+        
+        chrome.storage.local.set({ pendingScreenshot });
       } catch (err) {
         console.error('Screenshot failed:', err);
       }
@@ -258,6 +307,35 @@ function endScreenshotMode() {
     screenshotOverlay = null;
   }
   document.removeEventListener('keydown', handleEscKey);
+}
+
+function getXPath(element: Node): string {
+  if (element.nodeType === Node.DOCUMENT_NODE) return '/';
+  
+  const parts: string[] = [];
+  let currentNode: Node | null = element;
+  
+  while (currentNode && currentNode.nodeType !== Node.DOCUMENT_NODE) {
+    if (currentNode.nodeType === Node.ELEMENT_NODE) {
+      const el = currentNode as Element;
+      let index = 1;
+      let sibling = el.previousSibling;
+      
+      while (sibling) {
+        if (sibling.nodeType === Node.ELEMENT_NODE && 
+            (sibling as Element).tagName === el.tagName) {
+          index++;
+        }
+        sibling = sibling.previousSibling;
+      }
+      
+      const tagName = el.tagName.toLowerCase();
+      parts.unshift(index > 1 ? `${tagName}[${index}]` : tagName);
+    }
+    currentNode = currentNode.parentNode;
+  }
+  
+  return '/' + parts.join('/');
 }
 
 export {};

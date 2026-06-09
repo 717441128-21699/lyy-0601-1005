@@ -19,7 +19,7 @@ import { formatDate } from '../../utils/date';
 import clsx from 'clsx';
 
 export const Favorites: React.FC = () => {
-  const { favorites, getFilteredFavorites, getAllTags, removeFavorite, addFavorite, updateTags } = useFavoriteStore();
+  const { favorites, getFilteredFavorites, getAllTags, removeFavorite, addFavorite, updateTags, init } = useFavoriteStore();
   const { currentUser } = useUserStore();
 
   const [search, setSearch] = React.useState('');
@@ -34,17 +34,35 @@ export const Favorites: React.FC = () => {
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [favorites, search, selectedTag, getFilteredFavorites]);
 
+  React.useEffect(() => {
+    const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
+      if (areaName === 'sync' && changes['collabnote_favorites']) {
+        init();
+      }
+    };
+
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+  }, [init]);
+
   const handleAddCurrentPage = () => {
     if (typeof chrome !== 'undefined' && chrome.tabs) {
       chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         const tab = tabs[0];
         if (tab && tab.url && tab.title) {
           const favicon = tab.favIconUrl || '';
-          addFavorite(tab.url, tab.title, favicon);
+          const existing = favorites.find(f => f.url === tab.url && f.userId === currentUser?.id);
+          if (!existing) {
+            addFavorite(tab.url, tab.title, favicon);
+          }
         }
       });
     } else {
-      addFavorite('https://example.com', '示例网站', '', ['常用']);
+      const testUrl = 'https://example.com';
+      const existing = favorites.find(f => f.url === testUrl && f.userId === currentUser?.id);
+      if (!existing) {
+        addFavorite(testUrl, '示例网站', '', ['常用']);
+      }
     }
   };
 

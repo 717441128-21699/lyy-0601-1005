@@ -42,11 +42,22 @@ const getNotificationIcon = (type: NotificationType) => {
 };
 
 export const Notifications: React.FC = () => {
-  const { notifications, getFilteredNotifications, markAsRead, markAllAsRead, clearAll, getUnreadCount } = useNotificationStore();
+  const { notifications, getFilteredNotifications, markAsRead, markAllAsRead, clearAll, getUnreadCount, init, unreadCount } = useNotificationStore();
   const { currentUser } = useUserStore();
 
   const [filterType, setFilterType] = React.useState<NotificationType | 'all'>('all');
   const [showAll, setShowAll] = React.useState(false);
+
+  React.useEffect(() => {
+    const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
+      if (areaName === 'sync' && changes['collabnote_notifications']) {
+        init();
+      }
+    };
+
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+  }, [init]);
 
   const filtered = React.useMemo(() => {
     const type = filterType === 'all' ? undefined : filterType;
@@ -54,7 +65,6 @@ export const Notifications: React.FC = () => {
   }, [notifications, filterType, getFilteredNotifications]);
 
   const displayNotifications = showAll ? filtered : filtered.slice(0, 10);
-  const unreadCount = getUnreadCount();
 
   return (
     <div className="h-full flex flex-col">

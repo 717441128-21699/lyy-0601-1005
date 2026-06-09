@@ -38,6 +38,17 @@ const PopupApp: React.FC = () => {
     init();
   }, []);
 
+  React.useEffect(() => {
+    const handleStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => {
+      if (areaName === 'sync' && changes['collabnote_notifications']) {
+        initNotifications();
+      }
+    };
+
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+  }, [initNotifications]);
+
   const openSidepanel = () => {
     if (typeof chrome !== 'undefined' && chrome.sidePanel) {
       chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT });

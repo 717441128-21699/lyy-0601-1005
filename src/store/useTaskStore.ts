@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Task, TaskStatus, TaskPriority, Comment } from '../types';
 import { getStorage, setStorage, STORAGE_KEYS, generateId } from '../utils/storage';
 import { useUserStore } from './useUserStore';
+import { useNotificationStore } from './useNotificationStore';
 
 interface TaskState {
   tasks: Task[];
@@ -194,14 +195,65 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     const updated = [newTask, ...get().tasks];
     set({ tasks: updated });
     setStorage(STORAGE_KEYS.TASKS, updated);
+
+    if (newTask.dueDate && new Date(newTask.dueDate) > new Date()) {
+      const dueDate = new Date(newTask.dueDate);
+      const reminderDate = new Date(dueDate.getTime() - 24 * 60 * 60 * 1000);
+      
+      if (reminderDate > new Date()) {
+        const { addNotification } = useNotificationStore.getState();
+        addNotification({
+          type: 'due_date',
+          content: `任务「${newTask.title}」将于明天到期`,
+          referenceId: newTask.id,
+          referenceType: 'task',
+          userId: newTask.assigneeId || newTask.authorId,
+        });
+      }
+
+      if (typeof chrome !== 'undefined' && chrome.alarms) {
+        chrome.alarms.create(`task-due-${newTask.id}`, {
+          when: dueDate.getTime() - 24 * 60 * 60 * 1000,
+        });
+      }
+    }
   },
 
   updateTask: (id, updates) => {
+    const oldTask = get().tasks.find(t => t.id === id);
     const updated = get().tasks.map(t =>
       t.id === id ? { ...t, ...updates } : t
     );
     set({ tasks: updated });
     setStorage(STORAGE_KEYS.TASKS, updated);
+
+    if (updates.dueDate && oldTask && new Date(updates.dueDate).getTime() !== new Date(oldTask.dueDate || 0).getTime()) {
+      const dueDate = new Date(updates.dueDate);
+      if (dueDate > new Date()) {
+        const reminderDate = new Date(dueDate.getTime() - 24 * 60 * 60 * 1000);
+        
+        if (reminderDate > new Date()) {
+          const newTask = updated.find(t => t.id === id);
+          if (newTask) {
+            const { addNotification } = useNotificationStore.getState();
+            addNotification({
+              type: 'due_date',
+              content: `任务「${newTask.title}」将于明天到期`,
+              referenceId: newTask.id,
+              referenceType: 'task',
+              userId: newTask.assigneeId || newTask.authorId,
+            });
+          }
+        }
+
+        if (typeof chrome !== 'undefined' && chrome.alarms) {
+          chrome.alarms.clear(`task-due-${id}`);
+          chrome.alarms.create(`task-due-${id}`, {
+            when: dueDate.getTime() - 24 * 60 * 60 * 1000,
+          });
+        }
+      }
+    }
   },
 
   deleteTask: (id) => {

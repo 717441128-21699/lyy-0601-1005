@@ -108,9 +108,21 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
   init: async () => {
     const stored = await getStorage<Screenshot[]>(STORAGE_KEYS.SCREENSHOTS, []);
     if (stored.length > 0) {
-      set({ screenshots: stored, isLoading: false });
+      const screenshotsWithImages = await Promise.all(
+        stored.map(async (s) => {
+          if (!s.imageData) {
+            const imgData = await getLocalStorage<string>(`screenshot_${s.id}`, '');
+            return { ...s, imageData: imgData };
+          }
+          return s;
+        })
+      );
+      set({ screenshots: screenshotsWithImages, isLoading: false });
     } else {
-      await setStorage(STORAGE_KEYS.SCREENSHOTS, mockScreenshots);
+      await setStorage(STORAGE_KEYS.SCREENSHOTS, mockScreenshots.map(s => ({ ...s, imageData: '' })));
+      mockScreenshots.forEach(s => {
+        setLocalStorage(`screenshot_${s.id}`, s.imageData);
+      });
       set({ screenshots: mockScreenshots, isLoading: false });
     }
   },

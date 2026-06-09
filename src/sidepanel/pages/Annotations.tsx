@@ -7,6 +7,8 @@ import {
   MoreHorizontal,
   User,
   Filter,
+  X,
+  UserPlus,
 } from 'lucide-react';
 import type { Annotation } from '../../types';
 import { useAnnotationStore } from '../../store/useAnnotationStore';
@@ -27,7 +29,19 @@ interface AnnotationsProps {
 }
 
 export const Annotations: React.FC<AnnotationsProps> = () => {
-  const { annotations, getFilteredAnnotations, toggleReaction, addComment, toggleCommentReaction, assignTo, toggleResolved } = useAnnotationStore();
+  const { 
+    annotations, 
+    getFilteredAnnotations, 
+    toggleReaction, 
+    addComment, 
+    toggleCommentReaction, 
+    assignTo, 
+    toggleResolved,
+    pendingAnnotation,
+    checkPendingAnnotation,
+    addAnnotationFromPending,
+    clearPendingAnnotation,
+  } = useAnnotationStore();
   const { members, projects, currentProjectId, setCurrentProject } = useUserStore();
   const currentUser = useUserStore(state => state.currentUser);
 
@@ -35,6 +49,11 @@ export const Annotations: React.FC<AnnotationsProps> = () => {
   const [filterResolved, setFilterResolved] = React.useState<'all' | 'active' | 'resolved'>('all');
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
   const [assigningId, setAssigningId] = React.useState<string | null>(null);
+  const [pendingComment, setPendingComment] = React.useState('');
+
+  React.useEffect(() => {
+    checkPendingAnnotation();
+  }, [checkPendingAnnotation]);
 
   const filtered = React.useMemo(() => {
     let result = getFilteredAnnotations(currentProjectId, search);
@@ -85,6 +104,69 @@ export const Annotations: React.FC<AnnotationsProps> = () => {
           </div>
         </div>
       </div>
+
+      {pendingAnnotation && (
+        <div className="mx-4 mt-4 p-4 rounded-xl bg-gradient-to-br from-primary-500/20 to-accent-500/20 border border-primary-500/30 animate-pulse">
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-primary-500/30 flex items-center justify-center">
+                <MessageSquarePlus size={16} className="text-primary-400" />
+              </div>
+              <div>
+                <h4 className="text-sm font-medium text-white">新批注</h4>
+                <p className="text-xs text-dark-400">
+                  来自: {pendingAnnotation.url.length > 30 ? pendingAnnotation.url.slice(0, 30) + '...' : pendingAnnotation.url}
+                </p>
+              </div>
+            </div>
+            <IconButton size="xs" onClick={clearPendingAnnotation}>
+              <X size={14} />
+            </IconButton>
+          </div>
+          
+          <div className="p-3 bg-dark-800/50 rounded-lg mb-3">
+            <p className="text-sm text-white font-medium mb-1">选中的文字:</p>
+            <p className="text-xs text-dark-300 bg-dark-900/50 p-2 rounded">
+              "{pendingAnnotation.text}"
+            </p>
+          </div>
+          
+          <div className="mb-3">
+            <label className="block text-xs font-medium text-dark-300 mb-1.5">添加评论 (可选)</label>
+            <textarea
+              value={pendingComment}
+              onChange={e => setPendingComment(e.target.value)}
+              placeholder="输入你的评论..."
+              className="w-full px-3 py-2 bg-dark-800/50 border border-dark-600 rounded-lg text-sm text-white placeholder-dark-500 focus:outline-none focus:ring-1 focus:ring-primary-500 resize-none"
+              rows={2}
+            />
+          </div>
+          
+          <div className="flex gap-2">
+            <Button 
+              size="sm" 
+              className="flex-1"
+              onClick={() => {
+                addAnnotationFromPending(pendingAnnotation, pendingComment);
+                setPendingComment('');
+              }}
+            >
+              保存批注
+            </Button>
+            <Button 
+              size="sm" 
+              variant="secondary"
+              onClick={() => {
+                addAnnotationFromPending(pendingAnnotation, pendingComment);
+                setPendingComment('');
+              }}
+              leftIcon={<UserPlus size={14} />}
+            >
+              指派
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {filtered.length === 0 ? (

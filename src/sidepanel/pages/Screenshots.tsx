@@ -44,11 +44,36 @@ const colors = [
 ];
 
 export const Screenshots: React.FC = () => {
-  const { screenshots, getFilteredScreenshots, addAnnotation, removeAnnotation, deleteScreenshot } = useScreenshotStore();
+  const { screenshots, getFilteredScreenshots, addAnnotation, removeAnnotation, deleteScreenshot, addScreenshot, init } = useScreenshotStore();
   const { members, projects, currentProjectId, setCurrentProject } = useUserStore();
 
   const [search, setSearch] = React.useState('');
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+
+  const handleStartScreenshot = () => {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tab = tabs[0];
+      if (tab?.id) {
+        chrome.tabs.sendMessage(tab.id, { type: 'START_SCREENSHOT' });
+      }
+    });
+  };
+
+  React.useEffect(() => {
+    const handleScreenshotComplete = (changes: { [key: string]: chrome.storage.StorageChange }) => {
+      if (changes.pendingScreenshot) {
+        const pending = changes.pendingScreenshot.newValue;
+        if (pending && Date.now() - pending.timestamp < 30000) {
+          addScreenshot(pending.imageData, pending.title, pending.url);
+          chrome.storage.local.remove(['pendingScreenshot']);
+          init();
+        }
+      }
+    };
+
+    chrome.storage.onChanged.addListener(handleScreenshotComplete);
+    return () => chrome.storage.onChanged.removeListener(handleScreenshotComplete);
+  }, [addScreenshot, init]);
 
   const filtered = React.useMemo(() => {
     return getFilteredScreenshots(currentProjectId, search)
@@ -64,7 +89,7 @@ export const Screenshots: React.FC = () => {
       <div className="p-4 border-b border-dark-700/50 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl font-bold text-white">截图标注</h2>
-          <Button size="sm" leftIcon={<Camera size={14} />}>
+          <Button size="sm" leftIcon={<Camera size={14} />} onClick={handleStartScreenshot}>
             区域截图
           </Button>
         </div>
